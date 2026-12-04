@@ -107,7 +107,7 @@ export const getOnboarding = async (req: Request, res: Response) => {
       required: p.isImported && !p.profileCompletedAt,
       completedAt: p.profileCompletedAt,
       aadhaarVerified: !!p.aadhaarVerifiedAt,
-      residentialSameAsAadhaar: details?.residentialSameAsAadhaar ?? true,
+      residentialSameAsAadhaar: details?.residentialSameAsAadhaar ?? false,
       // Imported mobile numbers were never confirmed: verified by SMS OTP when the SMS gateway is set up.
       mobileOtpRequired: isSmsConfigured(),
       profile,
@@ -195,7 +195,7 @@ const onboardingSchema = z.object({
   profilePhoto: z.string().trim().min(1, "Upload your photo"),
   height: positiveNumber("height"),
   weight: positiveNumber("weight"),
-  residentialSameAsAadhaar: z.boolean().default(true),
+  residentialSameAsAadhaar: z.boolean().default(false),
   resHouse: z.string().trim().optional().default(""),
   resStreet: z.string().trim().optional().default(""),
   resLocality: z.string().trim().optional().default(""),

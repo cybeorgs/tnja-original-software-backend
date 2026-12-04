@@ -21,6 +21,8 @@ export const studentRegistrationSchema = z.object({
   bloodGroup: z.string().min(1),
   mobileNumber: z.string().regex(/^[0-9]{10}$/, "Invalid mobile number"),
   alternateMobileNumber: z.string().optional(),
+  /** A parent or guardian to call in an emergency */
+  emergencyMobileNumber: z.string().regex(/^[6-9][0-9]{9}$/, "Enter a valid 10-digit emergency mobile number").optional(),
   email: z.string().email("Invalid email address"),
   aadhaarNumber: z.string().length(12, "Aadhaar must be 12 digits"),
   address: z.string().min(5),
@@ -53,6 +55,9 @@ export const studentRegistrationSchema = z.object({
       message: "BPL proof image is required when BPL is selected",
       path: ["bplProof"],
     });
+  }
+  if (data.emergencyMobileNumber && data.emergencyMobileNumber === data.mobileNumber) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "The emergency number must be different from your own mobile number", path: ["emergencyMobileNumber"] });
   }
   if (data.representing === "DISTRICT" && !z.string().uuid().safeParse(data.representingDistrictId).success) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please select the district you represent", path: ["representingDistrictId"] });

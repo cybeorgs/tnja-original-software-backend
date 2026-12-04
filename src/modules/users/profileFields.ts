@@ -33,6 +33,7 @@ const STUDENT: ProfileField[] = [
   f("profilePhoto", "Profile photo URL", "text", PERSONAL),
   f("mobileNumber", "Mobile number", "tel", CONTACT, true),
   f("alternateMobileNumber", "Alternate mobile", "tel", CONTACT),
+  f("emergencyMobileNumber", "Emergency mobile", "tel", CONTACT),
   f("email", "Email", "email", CONTACT, true),
   f("districtId", "District", "district", ADDRESS, true),
   f("talukId", "Taluk", "taluk", ADDRESS, true),

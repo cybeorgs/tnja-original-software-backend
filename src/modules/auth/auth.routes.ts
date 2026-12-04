@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { login, switchRole, refreshSession, getProfile, updateProfile, changePassword, forgotPassword, resetPassword, trackStatus, startAadhaarDigilocker, checkAadhaarDigilocker, sendEmailOtp, verifyEmailOtp, sendMobileOtp, verifyMobileOtp } from "./auth.controller.js";
+import { login, switchRole, refreshSession, getProfile, updateProfile, changePassword, forgotPassword, resetPassword, trackStatus, startAadhaarDigilocker, checkAadhaarDigilocker, sendEmailOtp, verifyEmailOtp, sendMobileOtp, verifyMobileOtp, mobileOtpStatus } from "./auth.controller.js";
 import { authenticateJWT } from "../../middleware/authMiddleware.js";
 import { limits } from "../../middleware/rateLimit.js";
 
@@ -20,6 +20,7 @@ router.post("/aadhaar/digilocker/start", limits.aadhaarStart, startAadhaarDigilo
 router.post("/aadhaar/digilocker/check", limits.aadhaarCheck, checkAadhaarDigilocker);
 router.post("/email-otp/send", limits.emailOtpSend, sendEmailOtp);
 router.post("/email-otp/verify", limits.otpVerify, verifyEmailOtp);
+router.get("/mobile-otp/status", mobileOtpStatus);
 router.post("/mobile-otp/send", limits.mobileOtpSend, sendMobileOtp);
 router.post("/mobile-otp/verify", limits.otpVerify, verifyMobileOtp);
 export default router;
