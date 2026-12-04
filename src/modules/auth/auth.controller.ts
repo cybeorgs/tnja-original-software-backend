@@ -854,5 +854,7 @@ const verifyOtp = (channel: OtpChannel) => async (req: Request, res: Response) =
 
 export const sendEmailOtp = sendOtp("email");
 export const verifyEmailOtp = verifyOtp("email");
+/** GET /api/auth/mobile-otp/status: whether forms must verify mobile numbers (SMS is set up). */
+export const mobileOtpStatus = (_req: Request, res: Response) => res.json({ required: isSmsConfigured() });
 export const sendMobileOtp = sendOtp("mobile");
 export const verifyMobileOtp = verifyOtp("mobile");

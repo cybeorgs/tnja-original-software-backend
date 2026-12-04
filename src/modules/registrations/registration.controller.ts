@@ -6,6 +6,7 @@ import crypto from "crypto";
 import { sendClubRegistrationEmail, sendRegistrationReceiptEmail } from "../../config/mailer.js";
 import { isAadhaarVerified, findAadhaarConflict } from "../../helpers/aadhaar.helper.js";
 import { isVerified } from "../../helpers/otpVerification.helper.js";
+import { isSmsConfigured } from "../../config/sms.js";
 
 // Helper to generate IDs
 const generateTempId = (prefix: string) => {
@@ -29,6 +30,10 @@ export const registerStudent = async (req: Request, res: Response) => {
     if (aadhaarConflict) return res.status(400).json({ error: aadhaarConflict });
     if (!isVerified("email", req.body.emailVerificationToken, validatedData.email)) {
       return res.status(400).json({ error: "Please verify your email address before submitting." });
+    }
+    // Skipped only when SMS verification isn't configured, so players aren't locked out.
+    if (isSmsConfigured() && !isVerified("mobile", req.body.mobileVerificationToken, validatedData.mobileNumber)) {
+      return res.status(400).json({ error: "Please verify your mobile number before submitting." });
     }
     
     // Check if district and taluk exist
