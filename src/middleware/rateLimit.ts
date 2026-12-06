@@ -90,15 +90,12 @@ const lower = (value: unknown) => (typeof value === "string" ? value.trim().toLo
 // Limits per route. Per-IP limits are generous because a club may register many players
 // from one office connection; per-target limits stop one number/email being spammed.
 export const limits = {
+  // No per-hour limits on sending OTPs (removed at the owner's request). What remains: the 30-second
+  // resend cooldown in the controller and the daily SMS cap (SMS_DAILY_LIMIT; 0 turns it off).
   mobileOtpSend: [
-    rateLimit({ name: "mobile-otp-send:ip", max: 40, windowMs: HOUR_MS, message: "Too many OTP requests from this network." }),
-    rateLimit({ name: "mobile-otp-send:target", max: 5, windowMs: HOUR_MS, key: (req) => lower(req.body?.target), message: "Too many OTPs sent to this mobile number." }),
     dailyBudget("sms", "SMS_DAILY_LIMIT", 1000),
   ],
-  emailOtpSend: [
-    rateLimit({ name: "email-otp-send:ip", max: 40, windowMs: HOUR_MS, message: "Too many OTP requests from this network." }),
-    rateLimit({ name: "email-otp-send:target", max: 5, windowMs: HOUR_MS, key: (req) => lower(req.body?.target), message: "Too many OTPs sent to this email." }),
-  ],
+  emailOtpSend: [],
   otpVerify: [
     rateLimit({ name: "otp-verify:ip", max: 60, windowMs: 15 * MINUTE_MS, message: "Too many verification attempts." }),
   ],
