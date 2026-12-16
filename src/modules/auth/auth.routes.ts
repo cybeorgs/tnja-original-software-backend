@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { login, switchRole, refreshSession, getProfile, updateProfile, changePassword, forgotPassword, resetPassword, trackStatus, startAadhaarDigilocker, checkAadhaarDigilocker, sendEmailOtp, verifyEmailOtp, sendMobileOtp, verifyMobileOtp, mobileOtpStatus } from "./auth.controller.js";
+import { getMyIdCard } from "../users/idCard.controller.js";
 import { authenticateJWT } from "../../middleware/authMiddleware.js";
 import { limits } from "../../middleware/rateLimit.js";
 
@@ -9,6 +10,7 @@ router.post("/login", limits.login, login);
 router.post("/switch-role", authenticateJWT, switchRole);
 router.post("/refresh-session", authenticateJWT, refreshSession);
 router.get("/profile", authenticateJWT, getProfile);
+router.get("/id-card", authenticateJWT, getMyIdCard);
 router.put("/profile", authenticateJWT, updateProfile);
 router.post("/change-password", authenticateJWT, changePassword);
 router.post("/forgot-password", limits.forgotPassword, forgotPassword);

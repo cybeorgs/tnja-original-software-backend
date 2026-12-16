@@ -58,7 +58,7 @@ function table(rows: () => Row[], unique: string[]) {
 }
 
 const TOURNAMENT = {
-  id: "t1", name: "Test Championship", date: new Date("2026-12-15T00:00:00Z"), dateTo: new Date("2026-12-16T00:00:00Z"),
+  id: "t1", name: "Test Championship", date: new Date("2026-12-15T00:00:00Z"), dateTo: new Date("2099-12-31T00:00:00Z") /* never over: a finished tournament refuses imports */,
   category: null, registrationClosed: false, clubId: null, officialId: null, officialCoachId: null, level: "STATE",
 };
 const DISTRICT = { id: "d-chennai", name: "Chennai", code: "CHN" };
