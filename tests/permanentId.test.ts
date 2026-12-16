@@ -1,18 +1,23 @@
-// Permanent ID format: {district code}-{STU|MEM|CLB|COH}-{series letter}{001-999}.
+// Permanent ID format: {district code}-JUDO{year}-{series letter}-{001-999}.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { districtCodeOf, formatPermanentId } from "../src/modules/payments/permanentId.service.ts";
+import { districtCodeOf, formatPermanentId, permanentIdPrefix } from "../src/modules/payments/permanentId.service.ts";
 
-test("numbers run A001 … A999, then roll over to B001", () => {
-  assert.equal(formatPermanentId("CBE-STU", 1), "CBE-STU-A001");
-  assert.equal(formatPermanentId("CBE-MEM", 42), "CBE-MEM-A042");
-  assert.equal(formatPermanentId("CBE-CLB", 999), "CBE-CLB-A999");
-  assert.equal(formatPermanentId("CBE-COH", 1000), "CBE-COH-B001");
-  assert.equal(formatPermanentId("CBE-STU", 26 * 999), "CBE-STU-Z999");
+test("numbers run A-001 … A-999, then roll over to B-001", () => {
+  assert.equal(formatPermanentId("CBE-JUDO26", 1), "CBE-JUDO26-A-001");
+  assert.equal(formatPermanentId("CBE-JUDO26", 999), "CBE-JUDO26-A-999");
+  assert.equal(formatPermanentId("CBE-JUDO26", 1000), "CBE-JUDO26-B-001");
+  assert.equal(formatPermanentId("CBE-JUDO26", 26 * 999), "CBE-JUDO26-Z-999");
 });
 
 test("the range ends after series Z", () => {
-  assert.throws(() => formatPermanentId("CBE-STU", 26 * 999 + 1), /exhausted/);
+  assert.throws(() => formatPermanentId("CBE-JUDO26", 26 * 999 + 1), /exhausted/);
+});
+
+test("the prefix carries the year in India, not UTC", () => {
+  const cbe = { code: "CBE", name: "Coimbatore" };
+  assert.equal(permanentIdPrefix(cbe, new Date("2026-12-31T18:00:00Z")), "CBE-JUDO26");
+  assert.equal(permanentIdPrefix(cbe, new Date("2026-12-31T19:00:00Z")), "CBE-JUDO27");
 });
 
 test("district code falls back to the name, then to the state code", () => {

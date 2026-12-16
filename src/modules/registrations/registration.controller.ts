@@ -8,6 +8,8 @@ import { isAadhaarVerified, findAadhaarConflict } from "../../helpers/aadhaar.he
 import { isVerified } from "../../helpers/otpVerification.helper.js";
 import { isSmsConfigured } from "../../config/sms.js";
 import { withoutBlanks } from "../../validators/registrationExtras.js";
+import { findApplicant } from "../payments/applicant.js";
+import { activateWithoutFee, registrationFeesOn, sendIdIssuedEmail } from "../payments/feeHold.service.js";
 
 // Helper to generate IDs
 const generateTempId = (prefix: string) => {
@@ -578,20 +580,29 @@ export const resubmitBplProof = async (req: any, res: Response) => {
   }
 };
 
-/** POST /application/bpl/decline – continue without BPL; the player is approved and pays the fee. */
+/** POST /application/bpl/decline – continue without BPL; the player is approved, and pays the fee unless fees are on hold. */
 export const continueWithoutBpl = async (req: any, res: Response) => {
   const { userId, role } = req.user;
   if (role !== "PLAYER") return res.status(403).json({ error: "Only players can update a BPL claim." });
 
   try {
-    const { count } = await prisma.student.updateMany({
-      where: { id: userId, status: "BPL_REJECTED" },
-      data: { isBPL: false, status: "APPROVED", rejectionRemark: null, isPaid: false },
+    const feesOn = await registrationFeesOn();
+    const { count, permanentId } = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.student.updateMany({
+        where: { id: userId, status: "BPL_REJECTED" },
+        data: { isBPL: false, status: "APPROVED", rejectionRemark: null, isPaid: false },
+      });
+      return { count, permanentId: count && !feesOn ? await activateWithoutFee(tx, "PLAYER", userId) : null };
     });
     if (count === 0) return res.status(409).json({ error: "Your application is not waiting for a BPL decision." });
 
     const student = await prisma.student.findUniqueOrThrow({ where: { id: userId }, select: { tempId: true } });
     await logBplChoice(student.tempId, "BPL_DECLINED");
+    if (permanentId) {
+      const player = await findApplicant(prisma, "PLAYER", userId);
+      if (player) await sendIdIssuedEmail(player, permanentId);
+      return res.json({ message: `You are continuing without BPL. Your Player ID is ${permanentId}.`, status: "APPROVED" });
+    }
     return res.json({ message: "You are continuing without BPL. Please pay the registration fee.", status: "APPROVED" });
   } catch (error) {
     console.error("[continueWithoutBpl]", error);

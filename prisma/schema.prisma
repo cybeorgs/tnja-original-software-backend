@@ -11,7 +11,7 @@ datasource db {
 model District {
   id              String         @id @default(uuid())
   name            String         @unique
-  /// Short code from the district's name that prefixes permanent IDs, e.g. Coimbatore CBE → CBE-STU-A001.
+  /// Short code from the district's name that prefixes permanent IDs, e.g. Coimbatore CBE → CBE-JUDO26-A-001.
   code            String?        @unique
   zoneName        String?
   clubs           Club[]
@@ -26,9 +26,9 @@ model District {
   tournaments     Tournament[]
 }
 
-/// One gap-free permanent-ID sequence per printed prefix (district code + type code).
+/// One permanent-ID sequence per district and year, shared by players, coaches, members and clubs.
 model PermanentIdCounter {
-  /// e.g. "CBE-STU", "CBE-COH", or "TNJA-CLB" for a club with no district.
+  /// e.g. "CBE-JUDO26", or "TNJA-JUDO26" for a club with no district. Older rows ("CBE-STU") are from the previous format.
   prefix String @id
   /// Number of IDs issued under this prefix so far.
   seq    Int    @default(0)
@@ -624,6 +624,8 @@ model GlobalSettings {
   coachFee  Float    @default(1000)
   memberFee Float    @default(1000)
   clubFee   Float    @default(1000)
+  /// Off = fees are on hold: nobody pays, and the permanent ID is issued at approval.
+  registrationFeesEnabled Boolean @default(false)
   updatedAt DateTime @updatedAt
 }
 

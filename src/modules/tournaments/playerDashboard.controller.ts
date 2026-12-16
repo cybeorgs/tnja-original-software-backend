@@ -95,7 +95,7 @@ export const getPlayerDashboard = async (req: Request, res: Response) => {
         orderBy: { createdAt: "desc" },
         take: 20,
       }),
-      prisma.globalSettings.findUnique({ where: { id: "GLOBAL" }, select: { playerFee: true } }),
+      prisma.globalSettings.findUnique({ where: { id: "GLOBAL" }, select: { playerFee: true, registrationFeesEnabled: true } }),
       getPlayerStanding(userId, new Date().getFullYear()),
     ]);
 
@@ -140,13 +140,14 @@ export const getPlayerDashboard = async (req: Request, res: Response) => {
     // ── Membership ──
     const fee = settings?.playerFee ?? 500;
     const now = new Date();
-    const needsPayment = player.status === "APPROVED" && !player.permanentId && !player.isPaid && !player.isBPL;
+    const feesOn = settings?.registrationFeesEnabled ?? false;
+    const needsPayment = feesOn && player.status === "APPROVED" && !player.permanentId && !player.isPaid && !player.isBPL;
     // Imported players complete their profile, then pay, even when the import already gave them a Player ID.
     const importedState = !player.isImported || player.status !== "APPROVED"
       ? null
       : !player.profileCompletedAt
         ? "PROFILE_INCOMPLETE"
-        : !player.isPaid && !player.isBPL
+        : feesOn && !player.isPaid && !player.isBPL
           ? "PAYMENT_DUE"
           : null;
     const membershipState = importedState ?? (player.permanentId
@@ -155,7 +156,7 @@ export const getPlayerDashboard = async (req: Request, res: Response) => {
         ? "UNDER_REVIEW"
         : needsPayment
           ? "PAYMENT_DUE"
-          : "AWAITING_ID"); // paid (or BPL-exempt) and the ID is still being issued
+          : "AWAITING_ID"); // paid (or nothing to pay) and the ID is still being issued
 
     // ── Category: the latest live registration, else what their age and weight point to ──
     const latest = registrations.find((r) => r.status !== "REJECTED");
@@ -204,7 +205,7 @@ export const getPlayerDashboard = async (req: Request, res: Response) => {
         category,
         hasCoach: !!player.coach,
       },
-      membership: { state: membershipState, fee, isBPL: player.isBPL, imported: player.isImported },
+      membership: { state: membershipState, feesOn, fee, isBPL: player.isBPL, imported: player.isImported },
       stats,
       points,
       recentActivity: activity.slice(0, 5),

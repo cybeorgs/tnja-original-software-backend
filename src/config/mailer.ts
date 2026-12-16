@@ -1077,13 +1077,15 @@ export async function sendCertificateEmail(opts: {
 
 /**
  * Login credentials for a player whose details were imported by TNJA (not self-registered).
- * They log in, review and complete their details, verify Aadhaar, then pay the membership fee.
+ * They log in, review and complete their details, verify Aadhaar, then pay the membership fee (unless fees are on hold).
  */
 export async function sendImportedCredentialsEmail(opts: {
   toEmail: string;
   toName: string;
   username: string;
   password: string;
+  /** False while registration fees are on hold */
+  feeDue: boolean;
 }) {
   const name = escapeHtml(opts.toName);
   const username = escapeHtml(opts.username);
@@ -1118,7 +1120,7 @@ export async function sendImportedCredentialsEmail(opts: {
         <table style="border-collapse:collapse;">
           ${step(1, "Check the details we have for you and fill in anything missing.")}
           ${step(2, "Verify your mobile number with the OTP we send by SMS, and your Aadhaar through DigiLocker.")}
-          ${step(3, "Pay the membership fee to activate your account and open your dashboard.")}
+          ${step(3, opts.feeDue ? "Pay the membership fee to activate your account and open your dashboard." : "Your dashboard opens straight away.")}
         </table>
         <p style="background:#fef9c3;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;color:#92400e;font-size:13px;margin-top:20px;">Keep this password private. You can change it from Settings after you log in.</p>
         <p>Regards,<br/><strong>TNJA Admin Team</strong></p>

@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../database/prisma.js";
 import { sendImportedCredentialsEmail } from "../../config/mailer.js";
+import { registrationFeesOn } from "../payments/feeHold.service.js";
 
 /**
  * Emails each imported player their own username and password.
@@ -47,6 +48,7 @@ type Recipient = { id: string; fullName: string; email: string; tempId: string; 
 export async function sendCredentialsTo(player: Recipient): Promise<void> {
   const password = generateLoginPassword();
   await sendImportedCredentialsEmail({
+    feeDue: await registrationFeesOn(),
     toEmail: player.email,
     toName: player.fullName,
     // Login accepts the Player ID, the temporary ID or the email; the ID is what they'll keep using.

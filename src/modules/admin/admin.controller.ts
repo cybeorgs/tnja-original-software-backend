@@ -5,8 +5,9 @@ import bcrypt from "bcrypt";
 import { sendApprovalEmail, sendRejectionEmail, sendPaymentRequestEmail, sendApplicationUpdateEmail } from "../../config/mailer.js";
 import xlsx from "xlsx";
 import fs from "fs";
-import { findApplicant, isBplExempt, logApplicationAction, registrationTypeFromLegacy, type Applicant } from "../payments/applicant.js";
+import { findApplicant, isBplExempt, logApplicationAction, registrationTypeFromLegacy, updateApplicantWhere, type Applicant } from "../payments/applicant.js";
 import { issuePermanentId } from "../payments/permanentId.service.js";
+import { registrationFeesOn, sendIdIssuedEmail } from "../payments/feeHold.service.js";
 import { COACH_OFFICE_ROLES, DISTRICT_SCOPED_OFFICE_ROLES, findOfficeHolder, findOfficial } from "../../helpers/official.helper.js";
 import { sendNotificationToUser } from "../../socket/socket.js";
 import { findContactConflicts } from "../../helpers/contactConflict.helper.js";
@@ -315,6 +316,23 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
       }
     };
 
+    /**
+     * Approves the application. The permanent ID comes with it when there is no fee to pay
+     * (fees on hold, or BPL), otherwise after payment. Null when someone else already approved it.
+     */
+    const approveApplicant = async (data: Record<string, unknown> = {}) => {
+      const bpl = isBplExempt(applicant!);
+      return prisma.$transaction(async (tx) => {
+        const approved = await updateApplicantWhere(tx, applicantType!, { id, status: { not: "APPROVED" } }, {
+          status: "APPROVED", rejectionRemark: null, approvedBy: auditorInfo, approvedAt: new Date(), isPaid: false, mustChangePassword: false, ...data,
+        });
+        if (!approved) return null;
+        if (!bpl && (await registrationFeesOn(tx))) return { permanentId: null };
+        return { permanentId: await issuePermanentId(tx, applicantType!, id, bpl ? "BPL_EXEMPT" : "FEE_ON_HOLD") };
+      });
+    };
+    const APPROVAL_CLASH = "This application was updated by someone else. Please refresh and try again.";
+
     // ── STUDENT ──────────────────────────────────────────────────────────────
     if (type === "student") {
       const student = await prisma.student.findUnique({ where: { id } });
@@ -340,39 +358,16 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
       const approval = { status: "APPROVED" as const, rejectionRemark: null, approvedBy: auditorInfo, approvedAt: new Date() };
 
       if (status === "APPROVED") {
-        if (isBplExempt(applicant!)) {
-          // BPL players with proof on file are fee-exempt: approve and issue the permanent ID atomically.
-          const permanentId = await prisma.$transaction(async (tx) => {
-            await tx.student.update({ where: { id }, data: approval });
-            return issuePermanentId(tx, "PLAYER", id, "BPL_EXEMPT");
-          });
-          if (!permanentId) {
-            return res.status(409).json({ error: "This application was updated by someone else. Please refresh and try again." });
-          }
-          const updated = await prisma.student.findUnique({ where: { id } });
-          await logDecision();
+        const result = await approveApplicant();
+        if (!result) return res.status(409).json({ error: APPROVAL_CLASH });
+        const updated = await prisma.student.findUnique({ where: { id } });
+        await logDecision();
 
-          try {
-            await sendApprovalEmail({
-              toEmail: student.email,
-              toName: student.fullName,
-              tempId: student.tempId,
-              permanentId,
-              password: KEEP_PASSWORD_NOTE,
-              role: "Student",
-            });
-          } catch (mailErr) {
-            console.error("[Mailer] Failed to send BPL student approval email:", mailErr);
-          }
-
-          return res.json({ message: `BPL Player APPROVED. Player ID ${permanentId} issued and emailed.`, data: updated });
+        if (result.permanentId) {
+          await sendIdIssuedEmail(applicant!, result.permanentId, KEEP_PASSWORD_NOTE);
+          return res.json({ message: `Player APPROVED. Player ID ${result.permanentId} issued and emailed.`, data: updated });
         } else {
-          // Non-BPL players: approved, and the Player ID is issued once the fee is paid.
-          const updated = await prisma.student.update({
-            where: { id },
-            data: { ...approval, isPaid: false, mustChangePassword: false },
-          });
-
+          // Fees are on and the player is not BPL: the Player ID is issued once the fee is paid.
           try {
             await sendPaymentRequestEmail({
               toEmail: student.email,
@@ -385,7 +380,6 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
             console.error("[Mailer] Failed to send payment request email:", mailErr);
           }
 
-          await logDecision();
           return res.json({ message: "Player APPROVED. Payment required for Player ID.", data: updated });
         }
       }
@@ -405,7 +399,7 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
             toName: student.fullName,
             tempId: student.tempId,
             title: "Your BPL claim was not accepted",
-            message: "Your application has been approved, but your BPL proof was not accepted. Open Track Application with your Temporary ID and password to upload new BPL proof, or continue without BPL and pay the registration fee.",
+            message: "Your application has been approved, but your BPL proof was not accepted. Open Track Application with your Temporary ID and password to upload new BPL proof, or continue without BPL.",
             remark,
           });
         } catch (mailErr) {
@@ -457,17 +451,15 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
 
       if (status === "APPROVED") {
         const { raw, hashed } = await generatePassword();
-        const updated = await prisma.coachReferee.update({ 
-          where: { id }, 
-          data: { 
-            status: "APPROVED", 
-            approvedBy: auditorInfo,
-            approvedAt: new Date(),
-            isPaid: false,
-            password: hashed,
-            mustChangePassword: false
-          } 
-        });
+        const result = await approveApplicant({ password: hashed });
+        if (!result) return res.status(409).json({ error: APPROVAL_CLASH });
+        const updated = await prisma.coachReferee.findUnique({ where: { id } });
+        await logDecision();
+
+        if (result.permanentId) {
+          await sendIdIssuedEmail(applicant!, result.permanentId, raw);
+          return res.json({ message: `Coach APPROVED. Coach ID ${result.permanentId} issued and emailed.`, data: updated });
+        }
 
         try {
           await sendPaymentRequestEmail({
@@ -481,7 +473,6 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
           console.error("[Mailer] Failed to send coach payment request email:", mailErr);
         }
 
-        await logDecision();
         return res.json({ message: "Coach APPROVED. Payment required for Coach ID.", data: updated });
       }
 
@@ -519,17 +510,15 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
 
       if (status === "APPROVED") {
         const { raw, hashed } = await generatePassword();
-        const updated = await prisma.member.update({ 
-          where: { id }, 
-          data: { 
-            status: "APPROVED", 
-            approvedBy: auditorInfo,
-            approvedAt: new Date(),
-            isPaid: false,
-            password: hashed,
-            mustChangePassword: false
-          } 
-        });
+        const result = await approveApplicant({ password: hashed });
+        if (!result) return res.status(409).json({ error: APPROVAL_CLASH });
+        const updated = await prisma.member.findUnique({ where: { id } });
+        await logDecision();
+
+        if (result.permanentId) {
+          await sendIdIssuedEmail(applicant!, result.permanentId, raw);
+          return res.json({ message: `Member APPROVED. Member ID ${result.permanentId} issued and emailed.`, data: updated });
+        }
 
         try {
           await sendPaymentRequestEmail({
@@ -543,7 +532,6 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
           console.error("[Mailer] Failed to send member payment request email:", mailErr);
         }
 
-        await logDecision();
         return res.json({ message: "Member APPROVED. Payment required for Member ID.", data: updated });
       }
 
@@ -581,17 +569,15 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
 
       if (status === "APPROVED") {
         const { raw, hashed } = await generatePassword();
-        const updated = await prisma.club.update({ 
-          where: { id }, 
-          data: { 
-            status: "APPROVED", 
-            approvedBy: auditorInfo,
-            approvedAt: new Date(),
-            isPaid: false,
-            password: hashed,
-            mustChangePassword: false
-          } 
-        });
+        const result = await approveApplicant({ password: hashed });
+        if (!result) return res.status(409).json({ error: APPROVAL_CLASH });
+        const updated = await prisma.club.findUnique({ where: { id } });
+        await logDecision();
+
+        if (result.permanentId) {
+          await sendIdIssuedEmail(applicant!, result.permanentId, raw);
+          return res.json({ message: `Club APPROVED. Club ID ${result.permanentId} issued and emailed.`, data: updated });
+        }
 
         try {
           await sendPaymentRequestEmail({
@@ -605,7 +591,6 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
           console.error("[Mailer] Failed to send club payment request email:", mailErr);
         }
 
-        await logDecision();
         return res.json({ message: "Club APPROVED. Payment required for Club ID.", data: updated });
       }
 
@@ -951,12 +936,12 @@ export const getGlobalSettings = async (req: Request, res: Response) => {
 };
 
 export const updateGlobalSettings = async (req: Request, res: Response) => {
-  const { playerFee, coachFee, memberFee, clubFee } = req.body;
+  const { playerFee, coachFee, memberFee, clubFee, registrationFeesEnabled } = req.body;
   try {
     const settings = await prisma.globalSettings.upsert({
       where: { id: "GLOBAL" },
-      update: { playerFee, coachFee, memberFee, clubFee },
-      create: { id: "GLOBAL", playerFee, coachFee, memberFee, clubFee }
+      update: { playerFee, coachFee, memberFee, clubFee, registrationFeesEnabled },
+      create: { id: "GLOBAL", playerFee, coachFee, memberFee, clubFee, registrationFeesEnabled }
     });
     return res.json({ message: "Settings updated successfully", settings });
   } catch (error) {

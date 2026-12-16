@@ -1,10 +1,12 @@
 import { Prisma, type RegistrationType } from "@prisma/client";
-import { PERMANENT_ID_PREFIX, findApplicant, logApplicationAction, updateApplicantWhere, type Db } from "./applicant.js";
+import { findApplicant, logApplicationAction, updateApplicantWhere, type Db } from "./applicant.js";
 
 const MEMBERSHIP_VALIDITY_YEARS = 1;
 
 const SERIES_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const IDS_PER_SERIES = 999;
+/** Most IDs one district can issue in a year (A-001 … Z-999). */
+export const IDS_PER_YEAR = SERIES_LETTERS.length * IDS_PER_SERIES;
 
 /** Prefix for an applicant without a district (only possible for legacy clubs). */
 const STATE_CODE = "TNJA";
@@ -17,14 +19,14 @@ const TABLE: Record<RegistrationType, string> = {
   CLUB: "Club",
 };
 
-/** The n-th ID under a prefix: CBE-STU-A001 … CBE-STU-A999, then CBE-STU-B001 … */
+/** The n-th ID under a prefix: CBE-JUDO26-A-001 … CBE-JUDO26-A-999, then CBE-JUDO26-B-001 … */
 export function formatPermanentId(prefix: string, seq: number): string {
   const series = Math.floor((seq - 1) / IDS_PER_SERIES);
   if (series >= SERIES_LETTERS.length) {
     throw new Error(`Permanent ID range exhausted for ${prefix}.`);
   }
   const number = String(((seq - 1) % IDS_PER_SERIES) + 1).padStart(3, "0");
-  return `${prefix}-${SERIES_LETTERS[series]}${number}`;
+  return `${prefix}-${SERIES_LETTERS[series]}-${number}`;
 }
 
 /** Falls back to the first letters of the district name if an admin has not set a code. */
@@ -33,8 +35,20 @@ export function districtCodeOf(district: { code: string | null; name: string } |
   return district.code || district.name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
 }
 
+/** District code + the year of issue in India, e.g. CBE-JUDO26. Numbering starts again at A-001 each year. */
+export function permanentIdPrefix(district: { code: string | null; name: string } | null, date = new Date()): string {
+  const year = new Intl.DateTimeFormat("en-GB", { year: "2-digit", timeZone: "Asia/Kolkata" }).format(date);
+  return `${districtCodeOf(district)}-JUDO${year}`;
+}
+
+/** Everyone logs in with this ID, so it must be free in all four tables (an Excel import can bring its own IDs). */
+async function isIdTaken(tx: Db, permanentId: string): Promise<boolean> {
+  const where = { permanentId };
+  return (await tx.student.count({ where })) + (await tx.coachReferee.count({ where })) + (await tx.member.count({ where })) + (await tx.club.count({ where })) > 0;
+}
+
 /**
- * Takes the next number in the applicant's district + type sequence. The
+ * Takes the next number in the applicant's district + year sequence. The
  * applicant row is locked first so concurrent issuers serialize, and the
  * counter only advances for an applicant who is actually eligible, which keeps
  * the sequence free of gaps.
@@ -48,14 +62,31 @@ async function nextPermanentId(tx: Db, type: RegistrationType, applicantId: stri
   const district = applicant.districtId
     ? await tx.district.findUnique({ where: { id: applicant.districtId }, select: { code: true, name: true } })
     : null;
-  const prefix = `${districtCodeOf(district)}-${PERMANENT_ID_PREFIX[type]}`;
+  const prefix = permanentIdPrefix(district);
 
-  const counter = await tx.permanentIdCounter.upsert({
-    where: { prefix },
-    create: { prefix, seq: 1 },
-    update: { seq: { increment: 1 } },
-  });
-  return formatPermanentId(prefix, counter.seq);
+  for (;;) {
+    const counter = await tx.permanentIdCounter.upsert({
+      where: { prefix },
+      create: { prefix, seq: 1 },
+      update: { seq: { increment: 1 } },
+    });
+    const permanentId = formatPermanentId(prefix, counter.seq);
+    if (!(await isIdTaken(tx, permanentId))) return permanentId;
+  }
+}
+
+function membershipEnd(): Date {
+  const end = new Date();
+  end.setFullYear(end.getFullYear() + MEMBERSHIP_VALIDITY_YEARS);
+  return end;
+}
+
+/** An imported player whose import already gave them an ID: marks the membership active. */
+export async function activateImportedPlayer(tx: Db, type: RegistrationType, id: string, reason: string) {
+  const player = await findApplicant(tx, type, id);
+  if (!player?.isImported || !player.permanentId || player.isPaid) return;
+  const activated = await updateApplicantWhere(tx, type, { id, isPaid: false }, { isPaid: true, validUntil: membershipEnd() });
+  if (activated) await logApplicationAction(tx, player, "MEMBERSHIP_ACTIVATED", `${player.permanentId} (${reason})`);
 }
 
 /**
@@ -67,8 +98,8 @@ async function nextPermanentId(tx: Db, type: RegistrationType, applicantId: stri
  * acquiring the row lock, and the loser updates zero rows. The unique index on
  * permanentId is the final backstop.
  *
- * IDs are sequenced per district and type: CBE-STU-A001 (player),
- * CBE-MEM-A001 (member), CBE-CLB-A001 (club), CBE-COH-A001 (coach).
+ * IDs are sequenced per district and year, with players, coaches, members and
+ * clubs sharing one sequence: CBE-JUDO26-A-001, CBE-JUDO26-A-002 …
  *
  * Must run inside a transaction together with whatever made the applicant
  * eligible (approval or captured payment).
@@ -80,19 +111,16 @@ export async function issuePermanentId(
   tx: Db,
   type: RegistrationType,
   applicantId: string,
-  reason: "PAYMENT_CAPTURED" | "BPL_EXEMPT" | "ADMIN_CREATED",
+  reason: "PAYMENT_CAPTURED" | "BPL_EXEMPT" | "ADMIN_CREATED" | "FEE_ON_HOLD",
 ): Promise<string | null> {
   const permanentId = await nextPermanentId(tx, type, applicantId);
   if (!permanentId) return null;
-
-  const validUntil = new Date();
-  validUntil.setFullYear(validUntil.getFullYear() + MEMBERSHIP_VALIDITY_YEARS);
 
   const updated = await updateApplicantWhere(
     tx,
     type,
     { id: applicantId, status: "APPROVED", permanentId: null },
-    { permanentId, isPaid: true, mustChangePassword: true, validUntil },
+    { permanentId, isPaid: true, mustChangePassword: true, validUntil: membershipEnd() },
   );
   if (updated === 0) return null;
 

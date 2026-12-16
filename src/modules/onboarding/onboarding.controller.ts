@@ -6,6 +6,7 @@ import { isValidAadhaarFormat, findAadhaarConflict, createDigilockerSessionToken
 import { isVerified } from "../../helpers/otpVerification.helper.js";
 import { isSmsConfigured } from "../../config/sms.js";
 import { findEmailOwner, findMobileOwner } from "../../helpers/contactConflict.helper.js";
+import { registrationFeesOn, releaseHeldApplicant } from "../payments/feeHold.service.js";
 import { getCredentialsSummary, isPlaceholderEmail, sendCredentialsTo, startCredentialsJob } from "./importedCredentials.service.js";
 
 /**
@@ -13,6 +14,7 @@ import { getCredentialsSummary, isPlaceholderEmail, sendCredentialsTo, startCred
  *   1. review the details the import stored and fill in what's missing,
  *   2. verify their Aadhaar through DigiLocker (it must be their own number),
  *   3. pay the membership fee (see payments; the player dashboard reports PROFILE_INCOMPLETE → PAYMENT_DUE).
+ *      While registration fees are on hold this step is skipped and the account opens straight away.
  */
 
 /** Values the imports store when a column was empty; the player sees them as blank fields to fill in. */
@@ -315,6 +317,7 @@ export const completeOnboarding = async (req: Request, res: Response) => {
         ...(needsAadhaarCheck && { aadhaarVerifiedAt: now }),
       },
     });
+    if (!(await registrationFeesOn())) await releaseHeldApplicant("PLAYER", id);
     return res.json({ message: "Your details are saved." });
   } catch (error) {
     console.error("[completeOnboarding]", error);

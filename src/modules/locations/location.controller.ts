@@ -1,15 +1,14 @@
 import type { Request, Response } from "express";
 import prisma from "../../database/prisma.js";
-import { PERMANENT_ID_PREFIX } from "../payments/applicant.js";
-import { districtCodeOf } from "../payments/permanentId.service.js";
+import { IDS_PER_YEAR, formatPermanentId, permanentIdPrefix } from "../payments/permanentId.service.js";
 
-/** Adds `idSeq`: how many IDs of each type (STU, MEM, CLB, COH) the district's current code has issued. */
+/** Adds how many IDs the district's current code has issued this year, and the next one. */
 async function withIdCounts<T extends { code: string | null; name: string }>(districts: T[]) {
   const counters = new Map((await prisma.permanentIdCounter.findMany()).map((c) => [c.prefix, c.seq]));
   return districts.map((d) => {
-    const code = districtCodeOf(d);
-    const idSeq = Object.fromEntries(Object.values(PERMANENT_ID_PREFIX).map((t) => [t, counters.get(`${code}-${t}`) ?? 0]));
-    return { ...d, idSeq };
+    const prefix = permanentIdPrefix(d);
+    const idsIssued = counters.get(prefix) ?? 0;
+    return { ...d, idsIssued, nextId: idsIssued < IDS_PER_YEAR ? formatPermanentId(prefix, idsIssued + 1) : null };
   });
 }
 

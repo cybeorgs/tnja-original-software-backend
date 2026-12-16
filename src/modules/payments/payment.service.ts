@@ -2,9 +2,9 @@ import crypto from "crypto";
 import type { RegistrationType } from "@prisma/client";
 import prisma from "../../database/prisma.js";
 import { getRazorpay, getRazorpayKeyId, getRazorpayKeySecret } from "../../config/razorpay.js";
-import { sendApprovalEmail } from "../../config/mailer.js";
-import { MAIL_ROLE_LABEL, findApplicant, isBplExempt, logApplicationAction, updateApplicantWhere, type Applicant } from "./applicant.js";
-import { issuePermanentId } from "./permanentId.service.js";
+import { findApplicant, isBplExempt, logApplicationAction, type Applicant } from "./applicant.js";
+import { registrationFeesOn, sendIdIssuedEmail } from "./feeHold.service.js";
+import { activateImportedPlayer, issuePermanentId } from "./permanentId.service.js";
 
 /** An expected failure whose message is safe to show to the applicant. */
 export class PaymentError extends Error {
@@ -67,6 +67,9 @@ export interface CreatedOrder {
 
 /** Creates a Razorpay order for the applicant's registration fee. The amount always comes from server settings. */
 export async function createRegistrationOrder(type: RegistrationType, applicantId: string): Promise<CreatedOrder> {
+  if (!(await registrationFeesOn())) {
+    throw new PaymentError(409, "There is no registration fee to pay at the moment.");
+  }
   const { razorpay, keyId } = requireRazorpay();
   const applicant = await findApplicant(prisma, type, applicantId);
   assertPayable(applicant);
@@ -147,13 +150,7 @@ export async function settleCapturedPayment(captured: CapturedPayment): Promise<
     // Re-read: another transaction may have issued the ID after our first read.
     const current = await findApplicant(tx, applicant.type, applicant.id);
     if (current?.permanentId) {
-      // An imported player whose import already issued an ID: this payment activates the membership.
-      if (current.isImported && !current.isPaid) {
-        const validUntil = new Date();
-        validUntil.setFullYear(validUntil.getFullYear() + 1);
-        const activated = await updateApplicantWhere(tx, current.type, { id: current.id, isPaid: false }, { isPaid: true, validUntil });
-        if (activated) await logApplicationAction(tx, current, "MEMBERSHIP_ACTIVATED", `${current.permanentId} (imported player paid the fee)`);
-      }
+      await activateImportedPlayer(tx, current.type, current.id, "imported player paid the fee");
       return { outcome: "ALREADY_ISSUED", permanentId: current.permanentId };
     }
 
@@ -176,22 +173,6 @@ export async function markPaymentFailed(orderId: string, reason: string | null) 
     where: { razorpayOrderId: orderId, status: { in: ["CREATED", "AUTHORIZED"] } },
     data: { status: "FAILED", failureReason: reason?.slice(0, 500) ?? null },
   });
-}
-
-async function sendIdIssuedEmail(applicant: Applicant, permanentId: string) {
-  try {
-    await sendApprovalEmail({
-      toEmail: applicant.email,
-      toName: applicant.displayName,
-      tempId: applicant.tempId,
-      permanentId,
-      password: "Use your existing password",
-      role: MAIL_ROLE_LABEL[applicant.type],
-    });
-  } catch (mailErr) {
-    // The ID is already committed; a failed email must not undo or fail the payment.
-    console.error("[Mailer] Failed to send ID issued email:", mailErr);
-  }
 }
 
 // ── Checkout verification ─────────────────────────────────────────────────────

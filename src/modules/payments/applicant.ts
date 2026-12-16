@@ -45,14 +45,6 @@ interface ApplicantDelegate {
   updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>;
 }
 
-/** Type code in the permanent ID issued for each registration type (CBE-STU-A001). */
-export const PERMANENT_ID_PREFIX: Record<RegistrationType, string> = {
-  PLAYER: "STU",
-  COACH: "COH",
-  MEMBER: "MEM",
-  CLUB: "CLB",
-};
-
 /** Label used by the mailer templates. */
 export const MAIL_ROLE_LABEL: Record<RegistrationType, "Student" | "Coach" | "Member" | "Club"> = {
   PLAYER: "Student",

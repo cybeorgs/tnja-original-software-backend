@@ -1,0 +1,45 @@
+-- Districts added after the codes were first set have none, so their IDs would start with the first letters of the
+-- name (COI instead of CBE). Fills blanks only; a code an admin has chosen is kept.
+UPDATE "District" AS d SET "code" = c.code
+FROM (VALUES
+    ('Ariyalur', 'ARI'),
+    ('Chengalpattu', 'CGP'),
+    ('Chennai', 'CHN'),
+    ('Coimbatore', 'CBE'),
+    ('Cuddalore', 'CUD'),
+    ('Dharmapuri', 'DHA'),
+    ('Dindigul', 'DIN'),
+    ('Erode', 'ERD'),
+    ('Kallakurichi', 'KLK'),
+    ('Kanchipuram', 'KPM'),
+    ('Kanniyakumari', 'KKM'),
+    ('Karur', 'KAR'),
+    ('Krishnagiri', 'KGI'),
+    ('Madurai', 'MDU'),
+    ('Mayiladuthurai', 'MYD'),
+    ('Nagapattinam', 'NGP'),
+    ('Namakkal', 'NMK'),
+    ('Nilgiris', 'NLG'),
+    ('Perambalur', 'PMB'),
+    ('Pudukkottai', 'PDK'),
+    ('Ramanathapuram', 'RMD'),
+    ('Ranipet', 'RPT'),
+    ('Salem', 'SLM'),
+    ('Sivaganga', 'SVG'),
+    ('Tenkasi', 'TKS'),
+    ('Thanjavur', 'TJV'),
+    ('Theni', 'THN'),
+    ('Thoothukudi', 'TKD'),
+    ('Tiruchirappalli', 'TRC'),
+    ('Tirunelveli', 'TNV'),
+    ('Tirupathur', 'TPR'),
+    ('Tiruppur', 'TUP'),
+    ('Tiruvallur', 'TVL'),
+    ('Tiruvannamalai', 'TVM'),
+    ('Tiruvarur', 'TVR'),
+    ('Vellore', 'VLR'),
+    ('Viluppuram', 'VPM'),
+    ('Virudhunagar', 'VNR')
+) AS c(name, code)
+WHERE d."name" = c.name AND d."code" IS NULL
+  AND NOT EXISTS (SELECT 1 FROM "District" AS other WHERE other."code" = c.code);
