@@ -11,6 +11,13 @@ const mobile = (label: string) => z.string().trim().regex(/^([6-9][0-9]{9})?$/, 
 const table = (rows: string[], columns: string[]) =>
   z.object(Object.fromEntries(rows.map((row) => [row, z.object(Object.fromEntries(columns.map((c) => [c, text()]))).optional()]))).optional();
 
+/** Like table, but each row holds a list of entries. A page that predates the lists sends one entry per row. */
+const listTable = (rows: string[], columns: string[]) =>
+  z.object(Object.fromEntries(rows.map((row) => [row, z.preprocess(
+    (v) => (v && typeof v === "object" && !Array.isArray(v) ? [v] : v),
+    z.array(z.object(Object.fromEntries(columns.map((c) => [c, text()])))).max(20, "You can add up to 20 achievements at each level").optional(),
+  )]))).optional();
+
 /** Files uploaded through POST /api/upload. Only our own upload links are accepted. */
 const documents = z.array(z.object({
   type: z.string().trim().min(1).max(60),
@@ -19,7 +26,7 @@ const documents = z.array(z.object({
 
 export const studentExtrasSchema = z.object({
   yearsOfPractice: text(20),
-  achievements: table(["DISTRICT", "STATE", "NATIONAL"], ["year", "event", "position"]),
+  achievements: listTable(["DISTRICT", "STATE", "NATIONAL"], ["year", "event", "position"]),
   emergencyContactName: text(100),
   emergencyContactRelation: text(50),
   allergies: text(500),

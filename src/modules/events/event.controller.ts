@@ -140,6 +140,31 @@ export const createEvent = async (req: Request, res: Response) => {
   }
 };
 
+// GET /api/events/upcoming — for the public home page, so no login.
+// Approved events only, and only details anyone may see (never the meeting link or who created it).
+export const getUpcomingEvents = async (_req: Request, res: Response) => {
+  try {
+    // Event dates are stored as midnight UTC of the chosen day; an event stays until its last day is over in India.
+    const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()));
+    const events = await prisma.event.findMany({
+      where: {
+        status: "APPROVED",
+        OR: [{ endDate: { gte: today } }, { endDate: null, date: { gte: today } }],
+      },
+      select: {
+        id: true, title: true, description: true, date: true, endDate: true, location: true, mapLink: true,
+        level: true, zoneId: true, isPaid: true, entryFee: true, district: { select: { name: true } },
+      },
+      orderBy: { date: "asc" },
+      take: 6,
+    });
+    return res.json(events);
+  } catch (error) {
+    console.error("Error fetching upcoming events:", error);
+    return res.status(500).json({ error: "Internal Server Error" });
+  }
+};
+
 export const getActiveEvents = async (req: Request, res: Response) => {
   try {
     const { role, userId } = (req as any).user || { role: "GUEST" };

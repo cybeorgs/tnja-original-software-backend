@@ -13,8 +13,18 @@ test("withoutBlanks keeps only what was filled in", () => {
     achievements: { STATE: { year: "2025", event: "", position: "Gold" }, DISTRICT: { year: "", event: "", position: "" } },
     documents: [],
   });
-  assert.deepEqual(withoutBlanks(parsed), { guardianConsent: false, achievements: { STATE: { year: "2025", position: "Gold" } } });
+  assert.deepEqual(withoutBlanks(parsed), { guardianConsent: false, achievements: { STATE: [{ year: "2025", position: "Gold" }] } });
   assert.equal(withoutBlanks({ a: "", b: { c: "" } }), undefined);
+});
+
+test("a player can have several achievements at one level", () => {
+  const parsed = studentExtrasSchema.parse({
+    achievements: { DISTRICT: [{ year: "2024", event: "Open", position: "Gold" }, { year: "", event: "", position: "" }, { year: "2025", event: "Cup", position: "Silver" }] },
+  });
+  assert.deepEqual(withoutBlanks(parsed), {
+    achievements: { DISTRICT: [{ year: "2024", event: "Open", position: "Gold" }, { year: "2025", event: "Cup", position: "Silver" }] },
+  });
+  assert.equal(studentExtrasSchema.safeParse({ achievements: { STATE: Array(21).fill({ year: "2025" }) } }).success, false);
 });
 
 test("only links to our own uploads are accepted as documents", () => {
