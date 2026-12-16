@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { studentExtrasSchema, coachExtrasSchema, withoutBlanks } from "../src/validators/registrationExtras.js";
+
+test("everything is optional, and unknown keys are dropped", () => {
+  assert.deepEqual(studentExtrasSchema.parse({}), {});
+  assert.deepEqual(studentExtrasSchema.parse({ allergies: "Dust", isPaid: true }), { allergies: "Dust" });
+});
+
+test("withoutBlanks keeps only what was filled in", () => {
+  const parsed = studentExtrasSchema.parse({
+    yearsOfPractice: "", rootCoachMobile: "", guardianConsent: false,
+    achievements: { STATE: { year: "2025", event: "", position: "Gold" }, DISTRICT: { year: "", event: "", position: "" } },
+    documents: [],
+  });
+  assert.deepEqual(withoutBlanks(parsed), { guardianConsent: false, achievements: { STATE: { year: "2025", position: "Gold" } } });
+  assert.equal(withoutBlanks({ a: "", b: { c: "" } }), undefined);
+});
+
+test("only links to our own uploads are accepted as documents", () => {
+  const ok = (url: string) => coachExtrasSchema.safeParse({ documents: [{ type: "NOC", url }] }).success;
+  assert.equal(ok("https://tnja.example/uploads/file-123-456.pdf"), true);
+  assert.equal(ok("javascript:alert(1)"), false);
+  assert.equal(ok("https://evil.example/login"), false);
+  assert.equal(ok("https://tnja.example/uploads/../secret"), false);
+});
+
+test("a wrong phone number is refused, a blank one is fine", () => {
+  assert.equal(studentExtrasSchema.safeParse({ rootCoachMobile: "12345" }).success, false);
+  assert.equal(studentExtrasSchema.safeParse({ rootCoachMobile: "9876543210" }).success, true);
+  assert.equal(studentExtrasSchema.safeParse({ rootCoachMobile: "" }).success, true);
+});

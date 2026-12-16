@@ -166,6 +166,8 @@ model Student {
   /// The address parts as entered: { aadhaar: {house, street, landmark, locality, city, pincode, state},
   /// residentialSameAsAadhaar, residential: {house, street, locality, city, pincode, district} | null }
   addressDetails        Json?
+  /// Extra registration details (validators/registrationExtras.ts). Left out of query results unless asked for.
+  extraDetails          Json?
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
   club                  Club?                    @relation(fields: [clubId], references: [id])
@@ -213,6 +215,8 @@ model CoachReferee {
   officeRole            MemberRole?
   /// District/zone the office covers, as Member.assignedDistrictId.
   assignedDistrictId    String?
+  /// Extra registration details (validators/registrationExtras.ts). Left out of query results unless asked for.
+  extraDetails          Json?
   clubId                String?
   password              String
   status                Status                   @default(PENDING)

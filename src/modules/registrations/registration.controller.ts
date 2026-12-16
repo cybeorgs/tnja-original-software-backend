@@ -7,6 +7,7 @@ import { sendClubRegistrationEmail, sendRegistrationReceiptEmail } from "../../c
 import { isAadhaarVerified, findAadhaarConflict } from "../../helpers/aadhaar.helper.js";
 import { isVerified } from "../../helpers/otpVerification.helper.js";
 import { isSmsConfigured } from "../../config/sms.js";
+import { withoutBlanks } from "../../validators/registrationExtras.js";
 
 // Helper to generate IDs
 const generateTempId = (prefix: string) => {
@@ -62,7 +63,7 @@ export const registerStudent = async (req: Request, res: Response) => {
     }
 
     // Representing: a district (null when it's their home district) or a unit
-    const { representing, representingDistrictId, representingUnit, ...studentData } = validatedData;
+    const { representing, representingDistrictId, representingUnit, extraDetails, belt, residentialAddress, ...studentData } = validatedData;
     if (representing === "DISTRICT" && representingDistrictId !== validatedData.districtId) {
       const repDistrict = await prisma.district.findUnique({ where: { id: representingDistrictId! }, select: { id: true } });
       if (!repDistrict) return res.status(400).json({ error: "The selected representing district does not exist." });
@@ -97,6 +98,9 @@ export const registerStudent = async (req: Request, res: Response) => {
       data: {
         ...studentData,
         ...represents,
+        belt: belt || null,
+        residentialAddress: residentialAddress || null,
+        extraDetails: withoutBlanks(extraDetails),
         tempId,
         password: hashedPassword,
         status: "PENDING"
@@ -191,9 +195,11 @@ export const registerCoach = async (req: Request, res: Response) => {
     const rawPassword = generatePassword();
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
 
+    const { extraDetails, addressLine1, addressLine2, city, state, addressPincode, nationality, ...coachData } = validatedData;
     const coach = await prisma.coachReferee.create({
       data: {
-        ...validatedData,
+        ...coachData,
+        extraDetails: withoutBlanks({ addressLine1, addressLine2, city, state, addressPincode, nationality, ...extraDetails }),
         tempId,
         password: hashedPassword,
         status: "PENDING"
@@ -410,7 +416,8 @@ export const resubmitApplication = async (req: any, res: Response) => {
   const disallowedFields = [
     "id", "password", "createdAt", "updatedAt", "status", "rejectionRemark", "role",
     "tempId", "permanentId", "approvedBy", "approvedAt", "mustChangePassword",
-    "resetPasswordToken", "resetPasswordExpires", "isPaid", "validUntil"
+    "resetPasswordToken", "resetPasswordExpires", "isPaid", "validUntil",
+    "extraDetails" // validated at registration only
   ];
 
   const intFields = [

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { studentExtrasSchema, coachExtrasSchema } from "./registrationExtras.js";
 
 const GenderEnum = z.enum(["MALE", "FEMALE", "OTHER"]);
 
@@ -42,12 +43,17 @@ export const studentRegistrationSchema = z.object({
   representing: z.enum(["DISTRICT", "UNIT"], { message: "Please choose whether you represent a district or a unit" }),
   representingDistrictId: z.string().optional().or(z.literal("")),
   representingUnit: z.string().trim().max(100).optional().or(z.literal("")),
-  institutionType: z.enum(["SCHOOL", "COLLEGE", "DIPLOMA"]).optional().default("SCHOOL"),
+  institutionType: z.enum(["SCHOOL", "COLLEGE", "DIPLOMA", "WORKING_PROFESSIONAL"]).optional().default("SCHOOL"),
   schoolName: z.string().min(1),
   grade: z.string().min(1),
   degreeDepartment: z.string().optional().or(z.literal("")),
   profilePhoto: z.string().optional().or(z.literal("")),
   bplProof: z.string().optional().or(z.literal("")),
+  /** Present judo grade */
+  belt: z.string().trim().max(40).optional(),
+  /** Where the player lives, when it differs from the permanent address */
+  residentialAddress: z.string().trim().max(300).optional(),
+  extraDetails: studentExtrasSchema.optional(),
 }).superRefine((data, ctx) => {
   if (data.isBPL && (!data.bplProof || data.bplProof === "")) {
     ctx.addIssue({
@@ -96,6 +102,14 @@ export const coachRegistrationSchema = z.object({
   designation: z.string().optional().or(z.literal("")),
   clubId: z.string().optional().or(z.literal("")),
   profilePhoto: z.string().optional().or(z.literal("")),
+  // Permanent address: there are no columns for it on coaches, so it is stored with the extra details
+  addressLine1: z.string().trim().max(200).optional(),
+  addressLine2: z.string().trim().max(200).optional(),
+  city: z.string().trim().max(100).optional(),
+  state: z.string().trim().max(100).optional(),
+  addressPincode: z.string().trim().max(6).optional(),
+  nationality: z.string().trim().max(60).optional(),
+  extraDetails: coachExtrasSchema.optional(),
 });
 
 export const clubRegistrationSchema = z.object({

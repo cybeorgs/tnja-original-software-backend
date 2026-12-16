@@ -448,9 +448,9 @@ export const getUserDetails = async (req: Request, res: Response) => {
     if (type === "CLUB") {
       userDetails = await prisma.club.findUnique({ where: { id } });
     } else if (type === "STUDENT") {
-      userDetails = await prisma.student.findUnique({ where: { id } });
+      userDetails = await prisma.student.findUnique({ where: { id }, omit: { extraDetails: false } });
     } else if (type === "COACH") {
-      userDetails = await prisma.coachReferee.findUnique({ where: { id } });
+      userDetails = await prisma.coachReferee.findUnique({ where: { id }, omit: { extraDetails: false } });
     } else if (["MEMBER", "DISTRICT_PRESIDENT", "DISTRICT_SECRETARY", "ZONE_PRESIDENT", "ZONE_SECRETARY", "STATE_PRESIDENT", "STATE_SECRETARY", "CEO"].includes(type)) {
       userDetails = await prisma.member.findUnique({ where: { id } });
     } else {

@@ -103,6 +103,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
       console.log(`[DEBUG] Fetching students with whereClause:`, JSON.stringify(whereClause));
       const students = await prisma.student.findMany({
         where: whereClause,
+        omit: { extraDetails: false },
         include: { district: true, taluk: true, club: true },
         orderBy: { createdAt: "desc" },
       });
@@ -113,6 +114,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
     if (type === "COACH") {
       const coaches = await prisma.coachReferee.findMany({
         where: whereClause,
+        omit: { extraDetails: false },
         include: { district: true, taluk: true, club: true },
         orderBy: { createdAt: "desc" },
       });
@@ -822,12 +824,14 @@ export const getApplicationDetails = async (req: Request, res: Response) => {
   try {
     const student = await prisma.student.findUnique({
       where: { tempId },
+      omit: { extraDetails: false },
       include: { district: true, taluk: true, club: true },
     });
     if (student) return res.json({ type: "student", data: student });
 
     const coach = await prisma.coachReferee.findUnique({
       where: { tempId },
+      omit: { extraDetails: false },
       include: { district: true, taluk: true, club: true },
     });
     if (coach) return res.json({ type: "coach", data: coach });
