@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import https from "node:https";
 import prisma from "../../database/prisma.js";
 import { IDS_PER_YEAR, formatPermanentId, permanentIdPrefix } from "../payments/permanentId.service.js";
 
@@ -186,14 +187,43 @@ type PostOffice = { Name: string; District: string; Block: string; State: string
 
 const pincodeCache = new Map<string, PostOffice[]>();
 
+type PostalReply = { Status: string; PostOffice: PostOffice[] | null }[];
+
+const requestPostOffices = (pincode: string, rejectUnauthorized = true): Promise<PostalReply> =>
+  new Promise((resolve, reject) => {
+    https
+      .get(
+        `https://api.postalpincode.in/pincode/${pincode}`,
+        { rejectUnauthorized, agent: false, signal: AbortSignal.timeout(8000) },
+        (r) => {
+          let text = "";
+          r.setEncoding("utf8");
+          r.on("data", (chunk: string) => (text += chunk));
+          r.on("error", reject);
+          r.on("end", () => {
+            if (r.statusCode !== 200) return reject(new Error(`Pincode API responded ${r.statusCode}`));
+            try {
+              resolve(JSON.parse(text) as PostalReply);
+            } catch (error) {
+              reject(error);
+            }
+          });
+        }
+      )
+      .on("error", reject);
+  });
+
 const fetchPostOffices = async (pincode: string): Promise<PostOffice[]> => {
   const cached = pincodeCache.get(pincode);
   if (cached) return cached;
-  const r = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
-    signal: AbortSignal.timeout(8000),
+  // The service let its certificate expire on 16 Dec 2026. Only that error is
+  // tolerated: we send nothing but a pincode, and the reply is only matched
+  // against our own districts and taluks. Once renewed, the check applies again.
+  const body = await requestPostOffices(pincode).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "CERT_HAS_EXPIRED") throw error;
+    console.warn("[pincode] api.postalpincode.in certificate has expired; continuing without it");
+    return requestPostOffices(pincode, false);
   });
-  if (!r.ok) throw new Error(`Pincode API responded ${r.status}`);
-  const body = (await r.json()) as { Status: string; PostOffice: PostOffice[] | null }[];
   const offices = body?.[0]?.Status === "Success" ? body[0].PostOffice ?? [] : [];
   pincodeCache.set(pincode, offices);
   return offices;
