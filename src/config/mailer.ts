@@ -42,6 +42,10 @@ async function sendMail(message: { to: string; subject: string; html: string; at
       secure,
       requireTLS: !secure,
       auth: { user: config.user, pass: config.pass },
+      // Without these an unreachable mail server holds a request for minutes
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 30_000,
     });
   }
   return transporter.sendMail({ from: `"${config.fromName}" <${config.fromEmail}>`, ...message });

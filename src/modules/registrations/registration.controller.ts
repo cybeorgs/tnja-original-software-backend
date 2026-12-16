@@ -21,6 +21,18 @@ const generatePassword = () => {
   return crypto.randomBytes(4).toString("hex");
 };
 
+/** Columns for who a person represents: a district (null when it's their home district) or a unit. */
+async function representingColumns(d: { districtId: string; representing?: "DISTRICT" | "UNIT" | undefined; representingDistrictId?: string | undefined; representingUnit?: string | undefined }) {
+  const other = d.representing === "DISTRICT" && d.representingDistrictId !== d.districtId ? d.representingDistrictId! : null;
+  if (other && !(await prisma.district.findUnique({ where: { id: other }, select: { id: true } }))) return null;
+  return { representingDistrictId: other, representingUnit: d.representing === "UNIT" ? d.representingUnit!.trim() : null };
+}
+
+/** The account is already saved, so a slow or failing mail server must not keep the applicant waiting. */
+const inBackground = (mail: Promise<unknown>) => {
+  mail.catch((err) => console.error("[Mailer] Failed to send registration receipt:", err));
+};
+
 export const registerStudent = async (req: Request, res: Response) => {
   console.log("POST /register/student"); // body omitted: contains personal data
   try {
@@ -66,14 +78,8 @@ export const registerStudent = async (req: Request, res: Response) => {
 
     // Representing: a district (null when it's their home district) or a unit
     const { representing, representingDistrictId, representingUnit, extraDetails, belt, residentialAddress, ...studentData } = validatedData;
-    if (representing === "DISTRICT" && representingDistrictId !== validatedData.districtId) {
-      const repDistrict = await prisma.district.findUnique({ where: { id: representingDistrictId! }, select: { id: true } });
-      if (!repDistrict) return res.status(400).json({ error: "The selected representing district does not exist." });
-    }
-    const represents = {
-      representingDistrictId: representing === "DISTRICT" && representingDistrictId !== validatedData.districtId ? representingDistrictId! : null,
-      representingUnit: representing === "UNIT" ? representingUnit!.trim() : null,
-    };
+    const represents = await representingColumns(validatedData);
+    if (!represents) return res.status(400).json({ error: "The selected representing district does not exist." });
 
     // Check if email or mobile or aadhaar exists
     const existing = await prisma.student.findFirst({
@@ -109,17 +115,13 @@ export const registerStudent = async (req: Request, res: Response) => {
       }
     });
 
-    try {
-      await sendRegistrationReceiptEmail({
-        toEmail: student.email,
-        toName: student.fullName,
-        role: "Player",
-        tempId: student.tempId,
-        password: rawPassword
-      });
-    } catch (mailErr) {
-      console.error("[Mailer] Failed to send registration receipt:", mailErr);
-    }
+    inBackground(sendRegistrationReceiptEmail({
+      toEmail: student.email,
+      toName: student.fullName,
+      role: "Player",
+      tempId: student.tempId,
+      password: rawPassword
+    }));
 
     try {
       await prisma.applicationLog.create({
@@ -200,10 +202,14 @@ export const registerCoach = async (req: Request, res: Response) => {
     const rawPassword = generatePassword();
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
 
-    const { extraDetails, addressLine1, addressLine2, city, state, addressPincode, nationality, ...coachData } = validatedData;
+    const { extraDetails, addressLine1, addressLine2, city, state, addressPincode, nationality, representing, residentialAddress, ...coachData } = validatedData;
+    const represents = await representingColumns(validatedData);
+    if (!represents) return res.status(400).json({ error: "The selected representing district does not exist." });
     const coach = await prisma.coachReferee.create({
       data: {
         ...coachData,
+        ...represents,
+        residentialAddress: residentialAddress || null,
         extraDetails: withoutBlanks({ addressLine1, addressLine2, city, state, addressPincode, nationality, ...extraDetails }),
         tempId,
         password: hashedPassword,
@@ -211,17 +217,13 @@ export const registerCoach = async (req: Request, res: Response) => {
       }
     });
 
-    try {
-      await sendRegistrationReceiptEmail({
-        toEmail: coach.email,
-        toName: coach.fullName,
-        role: "Coach / Referee",
-        tempId: coach.tempId,
-        password: rawPassword
-      });
-    } catch (mailErr) {
-      console.error("[Mailer] Failed to send registration receipt:", mailErr);
-    }
+    inBackground(sendRegistrationReceiptEmail({
+      toEmail: coach.email,
+      toName: coach.fullName,
+      role: "Coach / Referee",
+      tempId: coach.tempId,
+      password: rawPassword
+    }));
 
     try {
       await prisma.applicationLog.create({
@@ -294,16 +296,12 @@ export const registerClub = async (req: Request, res: Response) => {
     });
 
     // Send receipt email to club
-    try {
-      await sendClubRegistrationEmail({
-        toEmail: club.email,
-        toName: club.name,
-        tempId: club.tempId || undefined,
-        password: rawPassword
-      });
-    } catch (mailErr) {
-      console.error("[Mailer] Failed to send club registration receipt:", mailErr);
-    }
+    inBackground(sendClubRegistrationEmail({
+      toEmail: club.email,
+      toName: club.name,
+      tempId: club.tempId || undefined,
+      password: rawPassword
+    }));
 
     try {
       await prisma.applicationLog.create({
@@ -373,26 +371,27 @@ export const registerMember = async (req: Request, res: Response) => {
     const rawPassword = generatePassword();
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
 
+    const { representing, residentialAddress, ...memberData } = validatedData;
+    const represents = await representingColumns(validatedData);
+    if (!represents) return res.status(400).json({ error: "The selected representing district does not exist." });
     const member = await prisma.member.create({
       data: {
-        ...validatedData,
+        ...memberData,
+        ...represents,
+        residentialAddress: residentialAddress || null,
         tempId,
         password: hashedPassword,
         status: "PENDING"
       }
     });
 
-    try {
-      await sendRegistrationReceiptEmail({
-        toEmail: member.email,
-        toName: member.fullName,
-        role: "General Member",
-        tempId: member.tempId,
-        password: rawPassword
-      });
-    } catch (mailErr) {
-      console.error("[Mailer] Failed to send registration receipt:", mailErr);
-    }
+    inBackground(sendRegistrationReceiptEmail({
+      toEmail: member.email,
+      toName: member.fullName,
+      role: "General Member",
+      tempId: member.tempId,
+      password: rawPassword
+    }));
 
     try {
       await prisma.applicationLog.create({

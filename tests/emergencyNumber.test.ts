@@ -22,3 +22,18 @@ for (const [name, { schema, data }] of Object.entries(forms)) {
     assert.equal(result(undefined).success, true);
   });
 }
+
+for (const [name, { schema, data }] of Object.entries(forms)) {
+  test(`${name}: representing needs its district or unit, and is optional for older pages`, () => {
+    const ok = (extra: object) => schema.safeParse({ ...data, ...extra }).success;
+    assert.equal(ok({ representing: "DISTRICT", representingDistrictId: id, representingUnit: "" }), true);
+    assert.equal(ok({ representing: "DISTRICT", representingDistrictId: "" }), false);
+    assert.equal(ok({ representing: "UNIT", representingUnit: "Police", representingDistrictId: "" }), true);
+    assert.equal(ok({ representing: "UNIT", representingUnit: " " }), false);
+    assert.equal(ok({}), true);
+  });
+}
+
+test("member: a short Aadhaar address line is accepted", () => {
+  assert.equal(memberRegistrationSchema.safeParse({ ...forms.member.data, addressLine1: "12/3" }).success, true);
+});

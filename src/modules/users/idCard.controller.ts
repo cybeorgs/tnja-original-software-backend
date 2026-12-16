@@ -14,7 +14,10 @@ const joinAddress = (parts: unknown[], pincode: unknown) => {
 const base = {
   permanentId: true, status: true, profilePhoto: true, validUntil: true, mobileNumber: true, district: { select: { name: true } },
 } as const;
-const person = { ...base, fullName: true, fatherName: true, dob: true, bloodGroup: true, emergencyMobileNumber: true } as const;
+const person = {
+  ...base, fullName: true, fatherName: true, dob: true, bloodGroup: true, emergencyMobileNumber: true,
+  representingUnit: true, representingDistrict: { select: { name: true } },
+} as const;
 
 const personRows = (
   p: { fatherName: string | null; dob: Date | null; bloodGroup: string | null; emergencyMobileNumber: string | null },
@@ -36,7 +39,6 @@ async function loadCard(userId: string, role: string, accountType: string | unde
       where: { id: userId },
       select: {
         ...person, address: true, city: true, state: true, addressPincode: true,
-        representingUnit: true, representingDistrict: { select: { name: true } },
       },
     });
     return p && {
@@ -52,7 +54,7 @@ async function loadCard(userId: string, role: string, accountType: string | unde
     const extra = (c?.extraDetails ?? {}) as Record<string, unknown>;
     return c && {
       ...c, name: c.fullName, title: roleTitle(role),
-      rows: personRows(c, c.district.name),
+      rows: personRows(c, c.representingUnit || c.representingDistrict?.name || c.district.name),
       address: joinAddress([extra.addressLine1, extra.addressLine2, extra.city, extra.state], extra.addressPincode),
     };
   }
@@ -78,13 +80,13 @@ async function loadCard(userId: string, role: string, accountType: string | unde
   const m = await prisma.member.findUnique({
     where: { id: userId },
     select: {
-      ...person, addressLine1: true, addressLine2: true, city: true, addressPincode: true, assignedDistrict: { select: { name: true } },
+      ...person, addressLine1: true, addressLine2: true, city: true, state: true, addressPincode: true, assignedDistrict: { select: { name: true } },
     },
   });
   return m && {
     ...m, name: m.fullName, title: role === "MEMBER" ? "ADMINISTRATIVE MEMBER" : roleTitle(role),
-    rows: personRows(m, m.assignedDistrict?.name ?? m.district.name),
-    address: joinAddress([m.addressLine1, m.addressLine2, m.city], m.addressPincode),
+    rows: personRows(m, m.assignedDistrict?.name || m.representingUnit || m.representingDistrict?.name || m.district.name),
+    address: joinAddress([m.addressLine1, m.addressLine2, m.city, m.state], m.addressPincode),
   };
 }
 

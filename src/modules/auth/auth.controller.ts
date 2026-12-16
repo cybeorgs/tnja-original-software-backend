@@ -234,18 +234,18 @@ export const getProfile = async (req: any, res: Response) => {
     if (role === "PLAYER") {
       userData = await prisma.student.findUnique({
         where: { id: userId },
-        include: { district: true, taluk: true, club: true, coach: true }
+        include: { district: true, taluk: true, club: true, coach: true, representingDistrict: { select: { name: true } } }
       });
     } else if (accountRole === "COACH") {
       // Also serves a coach in their office view; `role` below is then the office.
       userData = await prisma.coachReferee.findUnique({
         where: { id: userId },
-        include: { district: true, taluk: true, club: true, assignedDistrict: true }
+        include: { district: true, taluk: true, club: true, assignedDistrict: true, representingDistrict: { select: { name: true } } }
       });
     } else if (["MEMBER", "DISTRICT_PRESIDENT", "DISTRICT_SECRETARY", "ZONE_PRESIDENT", "ZONE_SECRETARY", "STATE_PRESIDENT", "STATE_SECRETARY", "CEO"].includes(role)) {
       userData = await prisma.member.findUnique({
         where: { id: userId },
-        include: { district: true, taluk: true, assignedDistrict: true }
+        include: { district: true, taluk: true, assignedDistrict: true, representingDistrict: { select: { name: true } } }
       });
     } else if (role === "CLUB") {
       userData = await prisma.club.findUnique({

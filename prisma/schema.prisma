@@ -22,6 +22,8 @@ model District {
   members         Member[]
   students        Student[]
   representedBy   Student[]      @relation("StudentRepresentingDistrict")
+  representedByCoaches CoachReferee[] @relation("CoachRepresentingDistrict")
+  representedByMembers Member[]       @relation("MemberRepresentingDistrict")
   taluks          Taluk[]
   tournaments     Tournament[]
 }
@@ -217,6 +219,12 @@ model CoachReferee {
   officeRole            MemberRole?
   /// District/zone the office covers, as Member.assignedDistrictId.
   assignedDistrictId    String?
+  /// Where they live, as one line, when it differs from the permanent address; null = same
+  residentialAddress    String?
+  /// District they represent when it differs from where they live (null = their home district)
+  representingDistrictId String?
+  /// A unit (e.g. a department or institution) they represent instead of a district
+  representingUnit      String?
   /// Extra registration details (validators/registrationExtras.ts). Left out of query results unless asked for.
   extraDetails          Json?
   clubId                String?
@@ -235,6 +243,7 @@ model CoachReferee {
   club                  Club?                    @relation(fields: [clubId], references: [id])
   district              District                 @relation(fields: [districtId], references: [id])
   assignedDistrict      District?                @relation("CoachAssignedDistrict", fields: [assignedDistrictId], references: [id])
+  representingDistrict  District?                @relation("CoachRepresentingDistrict", fields: [representingDistrictId], references: [id], onDelete: SetNull)
   taluk                 Taluk?                   @relation(fields: [talukId], references: [id])
   students              Student[]                @relation("CoachStudents")
   officialTournaments   Tournament[]             @relation("CoachOfficialTournaments")
@@ -320,6 +329,13 @@ model Member {
   addressLine1          String
   addressLine2          String?
   city                  String
+  state                 String?
+  /// Where they live, as one line, when it differs from the permanent address; null = same
+  residentialAddress    String?
+  /// District they represent when it differs from where they live (null = their home district)
+  representingDistrictId String?
+  /// A unit (e.g. a department or institution) they represent instead of a district
+  representingUnit      String?
   addressPincode        String
   employmentType        String?
   companyName           String?
@@ -339,6 +355,7 @@ model Member {
   createdAt             DateTime     @default(now())
   updatedAt             DateTime     @updatedAt
   assignedDistrict      District?    @relation("AssignedDistrict", fields: [assignedDistrictId], references: [id])
+  representingDistrict  District?                @relation("MemberRepresentingDistrict", fields: [representingDistrictId], references: [id], onDelete: SetNull)
   district              District     @relation(fields: [districtId], references: [id])
   taluk                 Taluk        @relation(fields: [talukId], references: [id])
   tournaments           Tournament[]

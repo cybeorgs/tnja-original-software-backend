@@ -156,7 +156,7 @@ export const getAllUsers = async (req: Request, res: Response) => {
         select: {
           id: true, fullName: true, email: true, tempId: true, permanentId: true, status: true, mobileNumber: true, createdAt: true, districtId: true,
           validUntil: true, district: { select: { name: true } }, taluk: { select: { name: true } }, profilePhoto: true,
-          officeRole: true, assignedDistrictId: true, assignedDistrict: { select: { name: true } }
+          officeRole: true, assignedDistrictId: true, assignedDistrict: { select: { name: true } }, representingDistrict: { select: { name: true } }
         },
       }) : Promise.resolve([]),
       
@@ -164,7 +164,7 @@ export const getAllUsers = async (req: Request, res: Response) => {
         where: { ...baseWhere, ...commonSearch, ...(memberRoleFilter ? { role: Array.isArray(memberRoleFilter) ? { in: memberRoleFilter as any[] } : (memberRoleFilter as any) } : {}), ...genderFilter },
         select: { 
           id: true, fullName: true, email: true, tempId: true, permanentId: true, status: true, mobileNumber: true, role: true, createdAt: true, districtId: true, 
-          validUntil: true, district: { select: { name: true } }, taluk: { select: { name: true } }, profilePhoto: true, assignedDistrict: { select: { name: true } }
+          validUntil: true, district: { select: { name: true } }, taluk: { select: { name: true } }, profilePhoto: true, assignedDistrict: { select: { name: true } }, representingDistrict: { select: { name: true } }
         },
       }) : Promise.resolve([]),
       
@@ -448,11 +448,11 @@ export const getUserDetails = async (req: Request, res: Response) => {
     if (type === "CLUB") {
       userDetails = await prisma.club.findUnique({ where: { id } });
     } else if (type === "STUDENT") {
-      userDetails = await prisma.student.findUnique({ where: { id }, omit: { extraDetails: false } });
+      userDetails = await prisma.student.findUnique({ where: { id }, omit: { extraDetails: false }, include: { representingDistrict: { select: { name: true } } } });
     } else if (type === "COACH") {
-      userDetails = await prisma.coachReferee.findUnique({ where: { id }, omit: { extraDetails: false } });
+      userDetails = await prisma.coachReferee.findUnique({ where: { id }, omit: { extraDetails: false }, include: { representingDistrict: { select: { name: true } } } });
     } else if (["MEMBER", "DISTRICT_PRESIDENT", "DISTRICT_SECRETARY", "ZONE_PRESIDENT", "ZONE_SECRETARY", "STATE_PRESIDENT", "STATE_SECRETARY", "CEO"].includes(type)) {
-      userDetails = await prisma.member.findUnique({ where: { id } });
+      userDetails = await prisma.member.findUnique({ where: { id }, include: { representingDistrict: { select: { name: true } } } });
     } else {
       return res.status(400).json({ error: "Invalid user type" });
     }

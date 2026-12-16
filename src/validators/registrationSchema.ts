@@ -17,6 +17,23 @@ const checkEmergencyNumber = (data: { mobileNumber: string; emergencyMobileNumbe
   }
 };
 
+const checkRepresenting = (data: { representing?: "DISTRICT" | "UNIT" | undefined; representingDistrictId?: string | undefined; representingUnit?: string | undefined }, ctx: z.RefinementCtx) => {
+  if (data.representing === "DISTRICT" && !z.string().uuid().safeParse(data.representingDistrictId).success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please select the district you represent", path: ["representingDistrictId"] });
+  }
+  if (data.representing === "UNIT" && (data.representingUnit ?? "").length < 2) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please enter the unit you represent", path: ["representingUnit"] });
+  }
+};
+
+/** Coaches and members: who they represent and where they live. Optional, so a page that predates the fields still works. */
+const representingAndResidence = {
+  representing: z.enum(["DISTRICT", "UNIT"]).optional(),
+  representingDistrictId: z.string().optional().or(z.literal("")),
+  representingUnit: z.string().trim().max(100).optional().or(z.literal("")),
+  residentialAddress: z.string().trim().max(300).optional(),
+};
+
 export const studentRegistrationSchema = z.object({
   districtId: z.string().uuid("Invalid District selection"),
   talukId: z.string().uuid("Invalid Taluk selection"),
@@ -72,12 +89,7 @@ export const studentRegistrationSchema = z.object({
     });
   }
   checkEmergencyNumber(data, ctx);
-  if (data.representing === "DISTRICT" && !z.string().uuid().safeParse(data.representingDistrictId).success) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please select the district you represent", path: ["representingDistrictId"] });
-  }
-  if (data.representing === "UNIT" && (data.representingUnit ?? "").length < 2) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please enter the unit you represent", path: ["representingUnit"] });
-  }
+  checkRepresenting(data, ctx);
 });
 
 export const coachRegistrationSchema = z.object({
@@ -118,7 +130,8 @@ export const coachRegistrationSchema = z.object({
   addressPincode: z.string().trim().max(6).optional(),
   nationality: z.string().trim().max(60).optional(),
   extraDetails: coachExtrasSchema.optional(),
-}).superRefine(checkEmergencyNumber);
+  ...representingAndResidence,
+}).superRefine(checkEmergencyNumber).superRefine(checkRepresenting);
 
 export const clubRegistrationSchema = z.object({
   districtId: z.string().uuid("Invalid District selection"),
@@ -160,7 +173,7 @@ export const memberRegistrationSchema = z.object({
   emergencyMobileNumber,
   email: z.string().email("Invalid email address"),
   aadhaarNumber: z.string().length(12, "Aadhaar must be 12 digits"),
-  addressLine1: z.string().min(5),
+  addressLine1: z.string().trim().min(1, "Address is required"),
   addressLine2: z.string().optional(),
   city: z.string().min(1),
   addressPincode: z.string().length(6),
@@ -169,4 +182,6 @@ export const memberRegistrationSchema = z.object({
   companyName: z.string().optional().or(z.literal("")),
   designation: z.string().optional().or(z.literal("")),
   workLocation: z.string().optional().or(z.literal("")),
-}).superRefine(checkEmergencyNumber);
+  state: z.string().trim().max(100).optional(),
+  ...representingAndResidence,
+}).superRefine(checkEmergencyNumber).superRefine(checkRepresenting);

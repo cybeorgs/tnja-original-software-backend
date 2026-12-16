@@ -105,7 +105,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
       const students = await prisma.student.findMany({
         where: whereClause,
         omit: { extraDetails: false },
-        include: { district: true, taluk: true, club: true },
+        include: { district: true, taluk: true, club: true, representingDistrict: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
       });
       console.log(`[DEBUG] Found ${students.length} students`);
@@ -116,7 +116,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
       const coaches = await prisma.coachReferee.findMany({
         where: whereClause,
         omit: { extraDetails: false },
-        include: { district: true, taluk: true, club: true },
+        include: { district: true, taluk: true, club: true, representingDistrict: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
       });
       return res.json({ type: "COACH", data: coaches });
@@ -134,7 +134,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
     if (type === "MEMBER") {
       const members = await prisma.member.findMany({
         where: whereClause,
-        include: { district: true, taluk: true },
+        include: { district: true, taluk: true, representingDistrict: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
       });
       return res.json({ type: "MEMBER", data: members });
