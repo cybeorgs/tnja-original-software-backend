@@ -431,7 +431,7 @@ export const resubmitApplication = async (req: any, res: Response) => {
   const floatFields = ["annualIncome"];
   const dateFields = ["dob"];
   const nullableFields = [
-    "clubId", "coachId", "alternateMobileNumber", "profilePhoto", 
+    "clubId", "coachId", "alternateMobileNumber", "emergencyMobileNumber", "profilePhoto", 
     "bplProof", 
     "employmentType", "companyName", "designation", "workLocation", "address2", "fatherName"
   ];

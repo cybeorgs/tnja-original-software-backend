@@ -198,6 +198,8 @@ model CoachReferee {
   bloodGroup            String?
   mobileNumber          String                   @unique
   alternateMobileNumber String?
+  /// Number to call in an emergency (a family member); must differ from mobileNumber
+  emergencyMobileNumber String?
   email                 String                   @unique
   aadhaarNumber         String?                  @unique
   historyInJudo         String?
@@ -311,6 +313,8 @@ model Member {
   bloodGroup            String
   mobileNumber          String       @unique
   alternateMobileNumber String?
+  /// Number to call in an emergency (a family member); must differ from mobileNumber
+  emergencyMobileNumber String?
   email                 String       @unique
   aadhaarNumber         String       @unique
   addressLine1          String

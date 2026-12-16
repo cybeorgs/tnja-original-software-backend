@@ -286,6 +286,20 @@ export const updateProfile = async (req: any, res: Response) => {
       return res.status(403).json({ error: "Cannot update Super Admin profile from this endpoint" });
     }
 
+    // Coaches and members keep their emergency number up to date here; blank clears it.
+    const emergency = updates.emergencyMobileNumber === undefined ? undefined : String(updates.emergencyMobileNumber ?? "").trim() || null;
+    if (emergency && role !== "PLAYER" && role !== "CLUB") {
+      if (!/^[6-9][0-9]{9}$/.test(emergency)) {
+        return res.status(400).json({ error: "Enter a valid 10-digit emergency mobile number" });
+      }
+      const own = role === "COACH"
+        ? await prisma.coachReferee.findUnique({ where: { id: userId }, select: { mobileNumber: true } })
+        : await prisma.member.findUnique({ where: { id: userId }, select: { mobileNumber: true } });
+      if (own?.mobileNumber === emergency) {
+        return res.status(400).json({ error: "The emergency number must be different from your own mobile number" });
+      }
+    }
+
     if (role === "PLAYER") {
       updatedUser = await prisma.student.update({
         where: { id: userId },
@@ -311,6 +325,7 @@ export const updateProfile = async (req: any, res: Response) => {
         data: {
           fatherName: updates.fatherName !== undefined ? updates.fatherName : undefined,
           bloodGroup: updates.bloodGroup !== undefined ? updates.bloodGroup : undefined,
+          emergencyMobileNumber: emergency,
         }
       });
     } else if (["MEMBER", "DISTRICT_PRESIDENT", "DISTRICT_SECRETARY", "ZONE_PRESIDENT", "ZONE_SECRETARY", "STATE_PRESIDENT", "STATE_SECRETARY", "CEO"].includes(role)) {
@@ -319,6 +334,7 @@ export const updateProfile = async (req: any, res: Response) => {
         data: {
           fatherName: updates.fatherName !== undefined ? updates.fatherName : undefined,
           bloodGroup: updates.bloodGroup !== undefined ? updates.bloodGroup : undefined,
+          emergencyMobileNumber: emergency,
         }
       });
     } else if (role === "CLUB") {

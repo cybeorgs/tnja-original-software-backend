@@ -14,18 +14,17 @@ const joinAddress = (parts: unknown[], pincode: unknown) => {
 const base = {
   permanentId: true, status: true, profilePhoto: true, validUntil: true, mobileNumber: true, district: { select: { name: true } },
 } as const;
-const person = { ...base, fullName: true, fatherName: true, dob: true, bloodGroup: true, alternateMobileNumber: true } as const;
+const person = { ...base, fullName: true, fatherName: true, dob: true, bloodGroup: true, emergencyMobileNumber: true } as const;
 
 const personRows = (
-  p: { fatherName: string | null; dob: Date | null; bloodGroup: string | null },
-  representing: string | undefined,
-  contact: CardRow
+  p: { fatherName: string | null; dob: Date | null; bloodGroup: string | null; emergencyMobileNumber: string | null },
+  representing: string
 ): CardRow[] => [
-  { label: "Representing", value: representing ?? "" },
+  { label: "Representing", value: representing },
   { label: "Father's Name", value: p.fatherName ?? "" },
   { label: "Date of Birth", value: day(p.dob) },
   { label: "Blood Group", value: p.bloodGroup ?? "" },
-  contact,
+  { label: "Emergency No.", value: p.emergencyMobileNumber ?? "" },
 ];
 
 /** What is printed on the logged-in user's ID card, or null for an account without one (Super Admin). */
@@ -36,15 +35,13 @@ async function loadCard(userId: string, role: string, accountType: string | unde
     const p = await prisma.student.findUnique({
       where: { id: userId },
       select: {
-        ...person, address: true, city: true, state: true, addressPincode: true, emergencyMobileNumber: true,
+        ...person, address: true, city: true, state: true, addressPincode: true,
         representingUnit: true, representingDistrict: { select: { name: true } },
       },
     });
     return p && {
       ...p, name: p.fullName, title: "PLAYER",
-      rows: personRows(p, p.representingUnit || p.representingDistrict?.name || p.district.name, {
-        label: "Emergency No.", value: p.emergencyMobileNumber || p.alternateMobileNumber || "",
-      }),
+      rows: personRows(p, p.representingUnit || p.representingDistrict?.name || p.district.name),
       address: joinAddress([p.address, p.city, p.state], p.addressPincode),
     };
   }
@@ -55,7 +52,7 @@ async function loadCard(userId: string, role: string, accountType: string | unde
     const extra = (c?.extraDetails ?? {}) as Record<string, unknown>;
     return c && {
       ...c, name: c.fullName, title: roleTitle(role),
-      rows: personRows(c, c.district.name, { label: "Alternate No.", value: c.alternateMobileNumber ?? "" }),
+      rows: personRows(c, c.district.name),
       address: joinAddress([extra.addressLine1, extra.addressLine2, extra.city, extra.state], extra.addressPincode),
     };
   }
@@ -86,7 +83,7 @@ async function loadCard(userId: string, role: string, accountType: string | unde
   });
   return m && {
     ...m, name: m.fullName, title: role === "MEMBER" ? "ADMINISTRATIVE MEMBER" : roleTitle(role),
-    rows: personRows(m, m.assignedDistrict?.name ?? m.district.name, { label: "Alternate No.", value: m.alternateMobileNumber ?? "" }),
+    rows: personRows(m, m.assignedDistrict?.name ?? m.district.name),
     address: joinAddress([m.addressLine1, m.addressLine2, m.city], m.addressPincode),
   };
 }

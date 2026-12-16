@@ -8,6 +8,15 @@ const stringToNumber = z.string().transform((val) => {
   return isNaN(parsed) ? 0 : parsed;
 }).or(z.number());
 
+// Optional here, so a page that predates the field still works; the forms require it.
+const emergencyMobileNumber = z.string().regex(/^[6-9][0-9]{9}$/, "Enter a valid 10-digit emergency mobile number").optional();
+
+const checkEmergencyNumber = (data: { mobileNumber: string; emergencyMobileNumber?: string | undefined }, ctx: z.RefinementCtx) => {
+  if (data.emergencyMobileNumber && data.emergencyMobileNumber === data.mobileNumber) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "The emergency number must be different from your own mobile number", path: ["emergencyMobileNumber"] });
+  }
+};
+
 export const studentRegistrationSchema = z.object({
   districtId: z.string().uuid("Invalid District selection"),
   talukId: z.string().uuid("Invalid Taluk selection"),
@@ -23,7 +32,7 @@ export const studentRegistrationSchema = z.object({
   mobileNumber: z.string().regex(/^[0-9]{10}$/, "Invalid mobile number"),
   alternateMobileNumber: z.string().optional(),
   /** A parent or guardian to call in an emergency */
-  emergencyMobileNumber: z.string().regex(/^[6-9][0-9]{9}$/, "Enter a valid 10-digit emergency mobile number").optional(),
+  emergencyMobileNumber,
   email: z.string().email("Invalid email address"),
   aadhaarNumber: z.string().length(12, "Aadhaar must be 12 digits"),
   address: z.string().min(5),
@@ -62,9 +71,7 @@ export const studentRegistrationSchema = z.object({
       path: ["bplProof"],
     });
   }
-  if (data.emergencyMobileNumber && data.emergencyMobileNumber === data.mobileNumber) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "The emergency number must be different from your own mobile number", path: ["emergencyMobileNumber"] });
-  }
+  checkEmergencyNumber(data, ctx);
   if (data.representing === "DISTRICT" && !z.string().uuid().safeParse(data.representingDistrictId).success) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Please select the district you represent", path: ["representingDistrictId"] });
   }
@@ -87,6 +94,7 @@ export const coachRegistrationSchema = z.object({
   bloodGroup: z.string().min(1),
   mobileNumber: z.string().regex(/^[0-9]{10}$/),
   alternateMobileNumber: z.string().optional(),
+  emergencyMobileNumber,
   email: z.string().email(),
   aadhaarNumber: z.string().length(12),
   historyInJudo: z.string().min(1),
@@ -110,7 +118,7 @@ export const coachRegistrationSchema = z.object({
   addressPincode: z.string().trim().max(6).optional(),
   nationality: z.string().trim().max(60).optional(),
   extraDetails: coachExtrasSchema.optional(),
-});
+}).superRefine(checkEmergencyNumber);
 
 export const clubRegistrationSchema = z.object({
   districtId: z.string().uuid("Invalid District selection"),
@@ -149,6 +157,7 @@ export const memberRegistrationSchema = z.object({
   bloodGroup: z.string().min(1),
   mobileNumber: z.string().regex(/^[0-9]{10}$/, "Invalid mobile number"),
   alternateMobileNumber: z.string().optional(),
+  emergencyMobileNumber,
   email: z.string().email("Invalid email address"),
   aadhaarNumber: z.string().length(12, "Aadhaar must be 12 digits"),
   addressLine1: z.string().min(5),
@@ -160,4 +169,4 @@ export const memberRegistrationSchema = z.object({
   companyName: z.string().optional().or(z.literal("")),
   designation: z.string().optional().or(z.literal("")),
   workLocation: z.string().optional().or(z.literal("")),
-});
+}).superRefine(checkEmergencyNumber);
