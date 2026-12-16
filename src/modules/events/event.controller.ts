@@ -416,11 +416,38 @@ export const getEventParticipants = async (req: Request, res: Response) => {
           mobileNumber: person?.mobileNumber ?? null,
           amountPaid: (paid.get(r.userId) ?? 0) / 100,
           joinedAt: r.createdAt,
+          checkedInAt: r.checkedInAt,
         };
       }),
     });
   } catch (error) {
     console.error("Error fetching event participants:", error);
+    return res.status(500).json({ error: "Internal Server Error" });
+  }
+};
+
+/** PATCH /api/events/:id/participants/:registrationId/attendance { present } — marks one person in, or undoes it. */
+export const setEventAttendance = async (req: Request, res: Response) => {
+  try {
+    const { userId, role, districtId } = (req as any).user;
+    const { present } = req.body ?? {};
+    if (typeof present !== "boolean") return res.status(400).json({ error: "present must be true or false" });
+
+    const registration = await prisma.eventRegistration.findFirst({
+      where: { id: String(req.params.registrationId), eventId: String(req.params.id), status: { not: "REJECTED" } },
+      include: { event: true },
+    });
+    if (!registration) return res.status(404).json({ error: "This person is not registered for the event" });
+    if (!(await canManageEvent(userId, role, districtId, registration.event))) {
+      return res.status(403).json({ error: "You can only mark attendance for events in your own district or zone" });
+    }
+
+    // Marking twice keeps the first time
+    const checkedInAt = present ? registration.checkedInAt ?? new Date() : null;
+    await prisma.eventRegistration.update({ where: { id: registration.id }, data: { checkedInAt } });
+    return res.json({ checkedInAt });
+  } catch (error) {
+    console.error("Error saving event attendance:", error);
     return res.status(500).json({ error: "Internal Server Error" });
   }
 };
