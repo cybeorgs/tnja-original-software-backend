@@ -344,12 +344,83 @@ export const getAdminEvents = async (req: Request, res: Response) => {
 
     const events = await prisma.event.findMany({
       where: eventWhere,
-      include: { district: { select: { name: true } } },
+      include: {
+        district: { select: { name: true } },
+        _count: { select: { registrations: { where: { status: { not: "REJECTED" } } } } },
+      },
       orderBy: { createdAt: "desc" },
     });
-    return res.json(events);
+    return res.json(events.map(({ _count, ...event }) => ({ ...event, joined: _count.registrations })));
   } catch (error) {
     console.error("Error fetching admin events:", error);
+    return res.status(500).json({ error: "Internal Server Error" });
+  }
+};
+
+/**
+ * GET /api/events/:id/participants — an event with everyone who joined it, for the officials
+ * who may manage it. EventRegistration only stores a user id, so names come from the account tables.
+ */
+export const getEventParticipants = async (req: Request, res: Response) => {
+  try {
+    const { userId, role, districtId } = (req as any).user;
+    const event = await prisma.event.findUnique({
+      where: { id: String(req.params.id) },
+      include: { district: { select: { name: true } } },
+    });
+    if (!event) return res.status(404).json({ error: "Event not found" });
+    if (!(await canManageEvent(userId, role, districtId, event))) {
+      return res.status(403).json({ error: "You can only open events in your own district or zone" });
+    }
+
+    const registrations = await prisma.eventRegistration.findMany({
+      where: { eventId: event.id, status: { not: "REJECTED" } },
+      orderBy: { createdAt: "desc" },
+    });
+    const ids = registrations.map((r) => r.userId);
+    const where = { id: { in: ids } };
+    const select = { id: true, permanentId: true, tempId: true, mobileNumber: true, district: { select: { name: true } } } as const;
+    const [players, coaches, members, clubs, payments] = await Promise.all([
+      prisma.student.findMany({ where, select: { ...select, fullName: true } }),
+      prisma.coachReferee.findMany({ where, select: { ...select, fullName: true } }),
+      prisma.member.findMany({ where, select: { ...select, fullName: true } }),
+      prisma.club.findMany({ where, select: { ...select, name: true } }),
+      prisma.paymentLedger.findMany({
+        where: { purpose: "EVENT", referenceId: event.id, status: "CAPTURED" },
+        select: { payerId: true, amount: true },
+      }),
+    ]);
+
+    type Person = { name: string; type: string; permanentId: string | null; tempId: string | null; mobileNumber: string; district: { name: string } | null };
+    const people = new Map<string, Person>([
+      ...players.map((p) => [p.id, { ...p, name: p.fullName, type: "PLAYER" }] as const),
+      ...coaches.map((p) => [p.id, { ...p, name: p.fullName, type: "COACH" }] as const),
+      ...members.map((p) => [p.id, { ...p, name: p.fullName, type: "MEMBER" }] as const),
+      ...clubs.map((p) => [p.id, { ...p, type: "CLUB" }] as const),
+    ]);
+    // Amounts are in paise
+    const paid = new Map<string, number>();
+    for (const p of payments) paid.set(p.payerId, (paid.get(p.payerId) ?? 0) + p.amount);
+
+    return res.json({
+      event,
+      collected: payments.reduce((sum, p) => sum + p.amount, 0) / 100,
+      participants: registrations.map((r) => {
+        const person = people.get(r.userId);
+        return {
+          id: r.id,
+          name: person?.name ?? "Deleted account",
+          type: person?.type ?? null,
+          tnjaId: person?.permanentId ?? person?.tempId ?? null,
+          district: person?.district?.name ?? null,
+          mobileNumber: person?.mobileNumber ?? null,
+          amountPaid: (paid.get(r.userId) ?? 0) / 100,
+          joinedAt: r.createdAt,
+        };
+      }),
+    });
+  } catch (error) {
+    console.error("Error fetching event participants:", error);
     return res.status(500).json({ error: "Internal Server Error" });
   }
 };

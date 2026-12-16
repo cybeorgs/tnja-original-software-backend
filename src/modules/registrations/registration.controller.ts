@@ -161,6 +161,9 @@ export const registerCoach = async (req: Request, res: Response) => {
     if (!isVerified("email", req.body.emailVerificationToken, validatedData.email)) {
       return res.status(400).json({ error: "Please verify your email address before submitting." });
     }
+    if (isSmsConfigured() && !isVerified("mobile", req.body.mobileVerificationToken, validatedData.mobileNumber)) {
+      return res.status(400).json({ error: "Please verify your mobile number before submitting." });
+    }
     
     const district = await prisma.district.findUnique({ where: { id: validatedData.districtId } });
     if (!district) return res.status(400).json({ error: "Selected District does not exist." });
@@ -251,6 +254,10 @@ export const registerClub = async (req: Request, res: Response) => {
   try {
     const validatedData = clubRegistrationSchema.parse(req.body);
 
+    if (isSmsConfigured() && !isVerified("mobile", req.body.mobileVerificationToken, validatedData.mobileNumber)) {
+      return res.status(400).json({ error: "Please verify your mobile number before submitting." });
+    }
+
     const district = await prisma.district.findUnique({ where: { id: validatedData.districtId } });
     if (!district) return res.status(400).json({ error: "Selected District does not exist." });
 
@@ -337,6 +344,9 @@ export const registerMember = async (req: Request, res: Response) => {
     if (aadhaarConflict) return res.status(400).json({ error: aadhaarConflict });
     if (!isVerified("email", req.body.emailVerificationToken, validatedData.email)) {
       return res.status(400).json({ error: "Please verify your email address before submitting." });
+    }
+    if (isSmsConfigured() && !isVerified("mobile", req.body.mobileVerificationToken, validatedData.mobileNumber)) {
+      return res.status(400).json({ error: "Please verify your mobile number before submitting." });
     }
     
     const district = await prisma.district.findUnique({ where: { id: validatedData.districtId } });

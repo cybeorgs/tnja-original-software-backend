@@ -5,7 +5,7 @@ import { getAllUsers, updateUserCredentials, updateUserProfile, getPublicCoaches
 import { getClubs } from "../clubs/club.controller.js";
 import { getDistricts, getTaluksByDistrict, getTalukDetails, getLocationByPincode, updateDistrictCode, updateDistrictZone, renameZone } from "../locations/location.controller.js";
 import { authenticateJWT, authorizeAdmin, authorize } from "../../middleware/authMiddleware.js";
-import { getPublicAnnouncements, createEvent, getActiveEvents, getUpcomingEvents, getAdminEvents, getMyEvents, updateEvent, applyForEvent, createEventPaymentOrder, verifyEventPayment, getEventSections } from "../events/event.controller.js";
+import { getPublicAnnouncements, createEvent, getActiveEvents, getUpcomingEvents, getEventParticipants, getAdminEvents, getMyEvents, updateEvent, applyForEvent, createEventPaymentOrder, verifyEventPayment, getEventSections } from "../events/event.controller.js";
 import { createTournament, startTournament, getClubTournaments, getTournamentRegistrations, updateRegistrationStatus, disqualifyRegistration, reinstateRegistration, weighInRegistration, updateRegistrationRepresenting, getRepresentingUnits, updateRegistrationMetrics, sendRegistrationReply, getRegistrationMessages, updateTournament, deleteTournament, getPlayerTournaments, getPlayerPublicMatches, getCategoryParticipants, createTournamentPaymentOrder, verifyTournamentPayment, getAdminTournaments, getAdminApprovedTournaments, approveTournament, sendTournamentReply, getApprovedTournaments, getTournamentById, getTournamentDraws, saveTournamentDraw, setCategoryStarted, setCategoryTiming, resetCategory, getTournamentMessages, getTournamentMats, saveTournamentMats, getRefereeMats, submitMatchResult, updateMatchState, submitTournamentResults, bulkImportRegistrations, importFatherNames, addManualRegistration, downloadTournamentReport } from "../tournaments/tournament.controller.js";
 import { getPlayerDashboard } from "../tournaments/playerDashboard.controller.js";
 import { downloadCertificate, getCertificateConfig, saveCertificateConfig, previewCertificate, getCertificateRecipients, emailCertificates, setMeritCertificateNo } from "../certificates/certificate.controller.js";
@@ -23,6 +23,7 @@ router.post("/events/apply", authenticateJWT, applyForEvent);
 router.get("/events/upcoming", getUpcomingEvents);
 router.get("/events/active", authenticateJWT, getActiveEvents);
 router.get("/events/admin", authenticateJWT, authorizeAdmin, getAdminEvents);
+router.get("/events/:id/participants", authenticateJWT, authorizeAdmin, getEventParticipants);
 router.post("/events/create-payment-order", authenticateJWT, createEventPaymentOrder);
 router.post("/events/verify-payment", authenticateJWT, verifyEventPayment);
 router.get("/events/sections", authenticateJWT, getEventSections);
