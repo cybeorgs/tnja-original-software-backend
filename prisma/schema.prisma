@@ -11,7 +11,7 @@ datasource db {
 model District {
   id              String         @id @default(uuid())
   name            String         @unique
-  /// Short code from the district's name that prefixes permanent IDs, e.g. Coimbatore CBE → CBE-JUDO26-A-001.
+  /// Short code from the district's name that prefixes permanent IDs, e.g. Coimbatore CBE → CBE26A001.
   code            String?        @unique
   zoneName        String?
   clubs           Club[]
@@ -30,7 +30,7 @@ model District {
 
 /// One permanent-ID sequence per district and year, shared by players, coaches, members and clubs.
 model PermanentIdCounter {
-  /// e.g. "CBE-JUDO26", or "TNJA-JUDO26" for a club with no district. Older rows ("CBE-STU") are from the previous format.
+  /// e.g. "CBE26", or "TNJA26" for a club with no district. Older rows ("CBE-STU") are from an earlier format.
   prefix String @id
   /// Number of IDs issued under this prefix so far.
   seq    Int    @default(0)

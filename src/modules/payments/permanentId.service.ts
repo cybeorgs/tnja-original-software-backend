@@ -5,7 +5,7 @@ const MEMBERSHIP_VALIDITY_YEARS = 1;
 
 const SERIES_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const IDS_PER_SERIES = 999;
-/** Most IDs one district can issue in a year (A-001 … Z-999). */
+/** Most IDs one district can issue in a year (A001 … Z999). */
 export const IDS_PER_YEAR = SERIES_LETTERS.length * IDS_PER_SERIES;
 
 /** Prefix for an applicant without a district (only possible for legacy clubs). */
@@ -19,14 +19,14 @@ const TABLE: Record<RegistrationType, string> = {
   CLUB: "Club",
 };
 
-/** The n-th ID under a prefix: CBE-JUDO26-A-001 … CBE-JUDO26-A-999, then CBE-JUDO26-B-001 … */
+/** The n-th ID under a prefix: CBE26A001 … CBE26A999, then CBE26B001 … */
 export function formatPermanentId(prefix: string, seq: number): string {
   const series = Math.floor((seq - 1) / IDS_PER_SERIES);
   if (series >= SERIES_LETTERS.length) {
     throw new Error(`Permanent ID range exhausted for ${prefix}.`);
   }
   const number = String(((seq - 1) % IDS_PER_SERIES) + 1).padStart(3, "0");
-  return `${prefix}-${SERIES_LETTERS[series]}-${number}`;
+  return `${prefix}${SERIES_LETTERS[series]}${number}`;
 }
 
 /** Falls back to the first letters of the district name if an admin has not set a code. */
@@ -35,15 +35,24 @@ export function districtCodeOf(district: { code: string | null; name: string } |
   return district.code || district.name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
 }
 
-/** District code + the year of issue in India, e.g. CBE-JUDO26. Numbering starts again at A-001 each year. */
+/** District code + the year of issue in India, e.g. CBE26. Numbering starts again at A001 each year. */
 export function permanentIdPrefix(district: { code: string | null; name: string } | null, date = new Date()): string {
   const year = new Intl.DateTimeFormat("en-GB", { year: "2-digit", timeZone: "Asia/Kolkata" }).format(date);
-  return `${districtCodeOf(district)}-JUDO${year}`;
+  return `${districtCodeOf(district)}${year}`;
 }
 
-/** Everyone logs in with this ID, so it must be free in all four tables (an Excel import can bring its own IDs). */
+/** CBE26A001 as it was written until December 2026: CBE-JUDO26-A-001. Null for anything else. */
+export const oldFormatOf = (permanentId: string): string | null => {
+  const parts = permanentId.match(/^(.+)(\d{2})([A-Z])(\d{3})$/);
+  return parts && `${parts[1]}-JUDO${parts[2]}-${parts[3]}-${parts[4]}`;
+};
+
+/**
+ * Everyone logs in with this ID, so it must be free in all four tables (an Excel import can bring its own IDs).
+ * The old way of writing the same number counts too: both give the same barcode on an ID card.
+ */
 async function isIdTaken(tx: Db, permanentId: string): Promise<boolean> {
-  const where = { permanentId };
+  const where = { permanentId: { in: [permanentId, oldFormatOf(permanentId)].filter((id) => id !== null) } };
   return (await tx.student.count({ where })) + (await tx.coachReferee.count({ where })) + (await tx.member.count({ where })) + (await tx.club.count({ where })) > 0;
 }
 
@@ -99,7 +108,7 @@ export async function activateImportedPlayer(tx: Db, type: RegistrationType, id:
  * permanentId is the final backstop.
  *
  * IDs are sequenced per district and year, with players, coaches, members and
- * clubs sharing one sequence: CBE-JUDO26-A-001, CBE-JUDO26-A-002 …
+ * clubs sharing one sequence: CBE26A001, CBE26A002 …
  *
  * Must run inside a transaction together with whatever made the applicant
  * eligible (approval or captured payment).
