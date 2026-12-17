@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { studentExtrasSchema, coachExtrasSchema, withoutBlanks } from "../src/validators/registrationExtras.js";
+import { studentExtrasSchema, coachExtrasSchema, memberExtrasSchema, withoutBlanks } from "../src/validators/registrationExtras.js";
 
 test("everything is optional, and unknown keys are dropped", () => {
   assert.deepEqual(studentExtrasSchema.parse({}), {});
@@ -39,4 +39,12 @@ test("a wrong phone number is refused, a blank one is fine", () => {
   assert.equal(studentExtrasSchema.safeParse({ rootCoachMobile: "12345" }).success, false);
   assert.equal(studentExtrasSchema.safeParse({ rootCoachMobile: "9876543210" }).success, true);
   assert.equal(studentExtrasSchema.safeParse({ rootCoachMobile: "" }).success, true);
+});
+
+test("an administrative member gives judo details only when they are a judoka", () => {
+  const judo = { historyInJudo: "State gold", presentGradeInJudo: "1st Dan", certificationLevel: "Level 1" };
+  assert.deepEqual(memberExtrasSchema.parse({ judoka: "No", ...judo }), { judoka: "No" });
+  assert.deepEqual(memberExtrasSchema.parse({ judoka: "Yes", ...judo }), { judoka: "Yes", ...judo });
+  assert.equal(memberExtrasSchema.safeParse({ judoka: "Yes", historyInJudo: "State gold" }).success, false);
+  assert.equal(memberExtrasSchema.safeParse(judo).success, false);
 });

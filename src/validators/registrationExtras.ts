@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Extra registration details, stored as JSON in Student.extraDetails and CoachReferee.extraDetails.
+// Extra registration details, stored as JSON in extraDetails on Student, CoachReferee and Member.
 // Everything here is optional, so a registration is never refused by a page that predates a field.
 // The frontend's field list (components/features/registers/registrationExtras.ts) uses the same keys.
 
@@ -77,6 +77,24 @@ export const coachExtrasSchema = z.object({
   otherInformation: text(1000),
   documents,
 });
+
+/** The judo details an administrative member gives when they are a judoka; the same ones as a coach. */
+const memberJudoSchema = coachExtrasSchema
+  .pick({
+    certificationLevel: true, certificationAuthority: true, certificateNumber: true, certificateDate: true, refereeLicence: true,
+    firstAidCertification: true, otherCertificates: true, coachingExperience: true, recentEmployer: true, recentDesignation: true,
+    servicePeriod: true, workArea: true, ageGroups: true, playersTrained: true, campExperience: true, talentExperience: true,
+    leavingReason: true, achievements: true, documents: true,
+  })
+  .extend({
+    judoka: z.literal("Yes"),
+    // On a coach these four are columns
+    historyInJudo: z.string().trim().min(1, "Enter your highest achievement in judo").max(200),
+    presentGradeInJudo: z.string().trim().min(1, "Enter your present grade in judo").max(200),
+    historyInOtherMartial: text(),
+    coachName: text(),
+  });
+export const memberExtrasSchema = z.discriminatedUnion("judoka", [memberJudoSchema, z.object({ judoka: z.literal("No") })]);
 
 /** Drops blank values, so only what was filled in is stored. Returns undefined when nothing is left. */
 export function withoutBlanks(value: unknown): any {

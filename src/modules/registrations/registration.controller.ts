@@ -371,13 +371,14 @@ export const registerMember = async (req: Request, res: Response) => {
     const rawPassword = generatePassword();
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
 
-    const { representing, residentialAddress, ...memberData } = validatedData;
+    const { representing, residentialAddress, extraDetails, ...memberData } = validatedData;
     const represents = await representingColumns(validatedData);
     if (!represents) return res.status(400).json({ error: "The selected representing district does not exist." });
     const member = await prisma.member.create({
       data: {
         ...memberData,
         ...represents,
+        extraDetails: withoutBlanks(extraDetails),
         residentialAddress: residentialAddress || null,
         tempId,
         password: hashedPassword,

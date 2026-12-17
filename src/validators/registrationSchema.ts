@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { studentExtrasSchema, coachExtrasSchema } from "./registrationExtras.js";
+import { studentExtrasSchema, coachExtrasSchema, memberExtrasSchema } from "./registrationExtras.js";
 
 const GenderEnum = z.enum(["MALE", "FEMALE", "OTHER"]);
 
@@ -183,5 +183,6 @@ export const memberRegistrationSchema = z.object({
   designation: z.string().optional().or(z.literal("")),
   workLocation: z.string().optional().or(z.literal("")),
   state: z.string().trim().max(100).optional(),
+  extraDetails: memberExtrasSchema.optional(),
   ...representingAndResidence,
 }).superRefine(checkEmergencyNumber).superRefine(checkRepresenting);

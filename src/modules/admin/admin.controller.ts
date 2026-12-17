@@ -134,6 +134,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
     if (type === "MEMBER") {
       const members = await prisma.member.findMany({
         where: whereClause,
+        omit: { extraDetails: false },
         include: { district: true, taluk: true, representingDistrict: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
       });
@@ -823,6 +824,7 @@ export const getApplicationDetails = async (req: Request, res: Response) => {
 
     const member = await prisma.member.findUnique({
       where: { tempId },
+      omit: { extraDetails: false },
       include: { district: true, taluk: true },
     });
     if (member) return res.json({ type: "member", data: member });

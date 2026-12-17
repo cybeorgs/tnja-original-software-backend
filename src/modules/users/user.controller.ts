@@ -452,7 +452,7 @@ export const getUserDetails = async (req: Request, res: Response) => {
     } else if (type === "COACH") {
       userDetails = await prisma.coachReferee.findUnique({ where: { id }, omit: { extraDetails: false }, include: { representingDistrict: { select: { name: true } } } });
     } else if (["MEMBER", "DISTRICT_PRESIDENT", "DISTRICT_SECRETARY", "ZONE_PRESIDENT", "ZONE_SECRETARY", "STATE_PRESIDENT", "STATE_SECRETARY", "CEO"].includes(type)) {
-      userDetails = await prisma.member.findUnique({ where: { id }, include: { representingDistrict: { select: { name: true } } } });
+      userDetails = await prisma.member.findUnique({ where: { id }, omit: { extraDetails: false }, include: { representingDistrict: { select: { name: true } } } });
     } else {
       return res.status(400).json({ error: "Invalid user type" });
     }
