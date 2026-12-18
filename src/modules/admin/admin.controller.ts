@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { districtOf, inDistrict } from "../../helpers/districtScope.helper.js";
 import prisma from "../../database/prisma.js";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
@@ -91,6 +92,8 @@ export const getPendingApplications = async (req: Request, res: Response) => {
     } else {
       console.log(`[DEBUG] No districtId found or role is Super Admin. Showing all.`);
     }
+    // Players, coaches and members go to the officers of the district they represent; clubs keep whereClause.
+    const peopleWhere: any = whereClause.districtId ? { status: statusParam, ...inDistrict(whereClause.districtId) } : whereClause;
 
     // Zone officers only approve zone-level events (and zonal tournaments) in
     // their zone — never players, coaches, administrative members or clubs.
@@ -103,7 +106,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
     if (type === "STUDENT") {
       console.log(`[DEBUG] Fetching students with whereClause:`, JSON.stringify(whereClause));
       const students = await prisma.student.findMany({
-        where: whereClause,
+        where: peopleWhere,
         omit: { extraDetails: false },
         include: { district: true, taluk: true, club: true, representingDistrict: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
@@ -114,7 +117,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
 
     if (type === "COACH") {
       const coaches = await prisma.coachReferee.findMany({
-        where: whereClause,
+        where: peopleWhere,
         omit: { extraDetails: false },
         include: { district: true, taluk: true, club: true, representingDistrict: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
@@ -133,7 +136,7 @@ export const getPendingApplications = async (req: Request, res: Response) => {
 
     if (type === "MEMBER") {
       const members = await prisma.member.findMany({
-        where: whereClause,
+        where: peopleWhere,
         omit: { extraDetails: false },
         include: { district: true, taluk: true, representingDistrict: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
@@ -233,9 +236,9 @@ export const getPendingApplications = async (req: Request, res: Response) => {
     }
 
     const [studentCount, coachCount, memberCount, clubCount, eventCount, regCount] = await Promise.all([
-      isZoneOfficer ? 0 : prisma.student.count({ where: whereClause }),
-      isZoneOfficer ? 0 : prisma.coachReferee.count({ where: whereClause }),
-      isZoneOfficer ? 0 : prisma.member.count({ where: whereClause }),
+      isZoneOfficer ? 0 : prisma.student.count({ where: peopleWhere }),
+      isZoneOfficer ? 0 : prisma.coachReferee.count({ where: peopleWhere }),
+      isZoneOfficer ? 0 : prisma.member.count({ where: peopleWhere }),
       isZoneOfficer ? 0 : prisma.club.count({ where: whereClause }),
       prisma.event.count({ where: eventCountWhere }),
       prisma.eventRegistration.count({ where: regWhere }),
@@ -339,7 +342,7 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
       const student = await prisma.student.findUnique({ where: { id } });
       if (!student) return res.status(404).json({ error: "Student not found" });
 
-      if (districtRestrictedRoles.includes(role) && districtId && student.districtId !== districtId) {
+      if (districtRestrictedRoles.includes(role) && districtId && districtOf(student) !== districtId) {
         return res.status(403).json({ error: "You do not have permission to approve students outside your district" });
       }
 
@@ -440,7 +443,7 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
       const coach = await prisma.coachReferee.findUnique({ where: { id } });
       if (!coach) return res.status(404).json({ error: "Coach not found" });
 
-      if (districtRestrictedRoles.includes(role) && districtId && coach.districtId !== districtId) {
+      if (districtRestrictedRoles.includes(role) && districtId && districtOf(coach) !== districtId) {
         return res.status(403).json({ error: "You do not have permission to approve coaches outside your district" });
       }
 
@@ -499,7 +502,7 @@ export const updateApplicationStatus = async (req: Request, res: Response) => {
       const member = await prisma.member.findUnique({ where: { id } });
       if (!member) return res.status(404).json({ error: "Member not found" });
 
-      if (districtRestrictedRoles.includes(role) && districtId && member.districtId !== districtId) {
+      if (districtRestrictedRoles.includes(role) && districtId && districtOf(member) !== districtId) {
         return res.status(403).json({ error: "You do not have permission to approve members outside your district" });
       }
 
@@ -736,7 +739,7 @@ export const requestChanges = async (req: Request, res: Response) => {
       return res.status(409).json({ error: `Changes can only be requested on a pending application (this one is ${applicant.status}).` });
     }
     const districtRestrictedRoles = ["DISTRICT_PRESIDENT", "DISTRICT_SECRETARY"];
-    if (districtRestrictedRoles.includes(role) && districtId && applicant.districtId !== districtId) {
+    if (districtRestrictedRoles.includes(role) && districtId && districtOf(applicant) !== districtId) {
       return res.status(403).json({ error: "You do not have permission to manage applications outside your district" });
     }
     if (ZONE_OFFICER_ROLES.includes(role)) {
@@ -863,6 +866,9 @@ export const getDashboardStats = async (req: Request, res: Response) => {
 
     // Zone officers don't approve people, so nothing is pending for them here.
     const pendingFilter = ZONE_OFFICER_ROLES.includes(role) ? { id: { in: [] as string[] } } : { ...filter, status: "PENDING" };
+    // Players, coaches and members count for the district they represent; clubs for their own district.
+    const people: any = filter.districtId ? inDistrict(filter.districtId) : filter;
+    const pendingPeople: any = filter.districtId ? { ...people, status: "PENDING" } : pendingFilter;
 
     const [
       studentCount,
@@ -874,21 +880,21 @@ export const getDashboardStats = async (req: Request, res: Response) => {
       pendingMembers,
       pendingClubs,
     ] = await Promise.all([
-      prisma.student.count({ where: filter }),
-      prisma.coachReferee.count({ where: filter }),
-      prisma.member.count({ where: filter }),
+      prisma.student.count({ where: people }),
+      prisma.coachReferee.count({ where: people }),
+      prisma.member.count({ where: people }),
       prisma.club.count({ where: filter }),
-      prisma.student.count({ where: pendingFilter }),
-      prisma.coachReferee.count({ where: pendingFilter }),
-      prisma.member.count({ where: pendingFilter }),
+      prisma.student.count({ where: pendingPeople }),
+      prisma.coachReferee.count({ where: pendingPeople }),
+      prisma.member.count({ where: pendingPeople }),
       prisma.club.count({ where: pendingFilter }),
     ]);
 
     // Get recent 5 pending across all types
     const [s, c, m, cl] = await Promise.all([
-      prisma.student.findMany({ where: pendingFilter, take: 5, orderBy: { createdAt: "desc" } }),
-      prisma.coachReferee.findMany({ where: pendingFilter, take: 5, orderBy: { createdAt: "desc" } }),
-      prisma.member.findMany({ where: pendingFilter, take: 5, orderBy: { createdAt: "desc" } }),
+      prisma.student.findMany({ where: pendingPeople, take: 5, orderBy: { createdAt: "desc" } }),
+      prisma.coachReferee.findMany({ where: pendingPeople, take: 5, orderBy: { createdAt: "desc" } }),
+      prisma.member.findMany({ where: pendingPeople, take: 5, orderBy: { createdAt: "desc" } }),
       prisma.club.findMany({ where: pendingFilter, take: 5, orderBy: { createdAt: "desc" } }),
     ]);
 

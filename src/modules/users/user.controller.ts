@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { districtOf, inDistrict } from "../../helpers/districtScope.helper.js";
 import prisma from "../../database/prisma.js";
 import bcrypt from "bcrypt";
 import { sendAccountDeletionEmail } from "../../config/mailer.js";
@@ -73,12 +74,11 @@ export const getAllUsers = async (req: Request, res: Response) => {
     const baseWhere: any = {};
     const districtRestrictedRoles = ["DISTRICT_PRESIDENT", "DISTRICT_SECRETARY"];
 
-    // 1. Enforce district restriction for district admins, otherwise allow optional filtering
-    if (districtRestrictedRoles.includes(requesterRole) && requesterDistrictId) {
-      baseWhere.districtId = requesterDistrictId;
-    } else if (districtId) {
-      baseWhere.districtId = String(districtId);
-    }
+    // 1. District admins see only their district; others may pick one. People are listed under the district
+    // they represent, clubs under their own district.
+    const scopeDistrict = districtRestrictedRoles.includes(requesterRole) && requesterDistrictId ? String(requesterDistrictId) : districtId ? String(districtId) : null;
+    const peopleScope = scopeDistrict ? { AND: [inDistrict(scopeDistrict)] } : {};
+    const clubScope = scopeDistrict ? { districtId: scopeDistrict } : {};
 
     if (talukId) baseWhere.talukId = String(talukId);
     
@@ -142,7 +142,7 @@ export const getAllUsers = async (req: Request, res: Response) => {
 
     const [students, coaches, members, clubs] = await Promise.all([
       fetchStudents ? prisma.student.findMany({
-        where: { ...baseWhere, ...commonSearch, ...genderFilter },
+        where: { ...baseWhere, ...peopleScope, ...commonSearch, ...genderFilter },
         select: { 
           id: true, fullName: true, email: true, tempId: true, permanentId: true, status: true, mobileNumber: true, createdAt: true, districtId: true, 
           validUntil: true, district: { select: { name: true } }, taluk: { select: { name: true } },
@@ -152,7 +152,7 @@ export const getAllUsers = async (req: Request, res: Response) => {
       }) : Promise.resolve([]),
       
       fetchCoaches ? prisma.coachReferee.findMany({
-        where: { ...baseWhere, ...commonSearch, ...genderFilter, ...(coachOfficeFilter ? { officeRole: coachOfficeFilter as any } : {}) },
+        where: { ...baseWhere, ...peopleScope, ...commonSearch, ...genderFilter, ...(coachOfficeFilter ? { officeRole: coachOfficeFilter as any } : {}) },
         select: {
           id: true, fullName: true, email: true, tempId: true, permanentId: true, status: true, mobileNumber: true, createdAt: true, districtId: true,
           validUntil: true, district: { select: { name: true } }, taluk: { select: { name: true } }, profilePhoto: true,
@@ -161,7 +161,7 @@ export const getAllUsers = async (req: Request, res: Response) => {
       }) : Promise.resolve([]),
       
       fetchMembers ? prisma.member.findMany({
-        where: { ...baseWhere, ...commonSearch, ...(memberRoleFilter ? { role: Array.isArray(memberRoleFilter) ? { in: memberRoleFilter as any[] } : (memberRoleFilter as any) } : {}), ...genderFilter },
+        where: { ...baseWhere, ...peopleScope, ...commonSearch, ...(memberRoleFilter ? { role: Array.isArray(memberRoleFilter) ? { in: memberRoleFilter as any[] } : (memberRoleFilter as any) } : {}), ...genderFilter },
         select: { 
           id: true, fullName: true, email: true, tempId: true, permanentId: true, status: true, mobileNumber: true, role: true, createdAt: true, districtId: true, 
           validUntil: true, district: { select: { name: true } }, taluk: { select: { name: true } }, profilePhoto: true, assignedDistrict: { select: { name: true } }, representingDistrict: { select: { name: true } }
@@ -169,7 +169,7 @@ export const getAllUsers = async (req: Request, res: Response) => {
       }) : Promise.resolve([]),
       
       fetchClubs ? prisma.club.findMany({
-        where: { ...baseWhere, ...clubSearch },
+        where: { ...baseWhere, ...clubScope, ...clubSearch },
         select: { id: true, name: true, email: true, tempId: true, permanentId: true, status: true, mobileNumber: true, createdAt: true, districtId: true, validUntil: true, district: { select: { name: true } }, taluk: { select: { name: true } } },
       }) : Promise.resolve([]),
     ]);
@@ -643,7 +643,7 @@ export const blockUser = async (req: Request, res: Response) => {
 
     // District level officials can only block users in their own district
     if (["DISTRICT_PRESIDENT", "DISTRICT_SECRETARY"].includes(role)) {
-      if (userToBlock.districtId !== districtId) {
+      if (districtOf(userToBlock) !== districtId) {
         return res.status(403).json({ error: "Forbidden: You can only block users in your own district" });
       }
     }

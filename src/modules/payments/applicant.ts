@@ -20,6 +20,8 @@ export interface Applicant {
   email: string;
   displayName: string;
   districtId: string | null;
+  /** District they represent when it differs from their home district (players, coaches, members) */
+  representingDistrictId: string | null;
   /** An imported player (only players can be): pays the fee even if the import already issued an ID */
   isImported: boolean;
 }
@@ -37,6 +39,7 @@ interface ApplicantRow {
   isBPL?: boolean;
   bplProof?: string | null;
   districtId?: string | null;
+  representingDistrictId?: string | null;
 }
 
 /** The subset of a Prisma model delegate that the registration lifecycle needs. */
@@ -113,6 +116,7 @@ export async function findApplicant(db: Db, type: RegistrationType, id: string):
     email: row.email,
     displayName: row.fullName || row.name || "",
     districtId: row.districtId ?? null,
+    representingDistrictId: row.representingDistrictId ?? null,
     isImported: row.isImported ?? false,
   };
 }
