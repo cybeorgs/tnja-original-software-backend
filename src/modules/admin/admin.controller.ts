@@ -797,7 +797,7 @@ export const requestChanges = async (req: Request, res: Response) => {
       }
     }
 
-    return res.json({ message: "Changes requested successfully. Status set to REPLAY." });
+    return res.json({ message: "Changes requested successfully. Status set to Reply." });
   } catch (error) {
     console.error("[requestChanges]", error);
     return res.status(500).json({ error: "Internal Server Error" });
