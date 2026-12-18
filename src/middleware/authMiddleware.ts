@@ -18,7 +18,8 @@ export const authenticateJWT = (req: AuthRequest, res: Response, next: NextFunct
 
     jwt.verify(token, getJwtSecret(), (err, user) => {
       if (err) {
-        return res.status(403).json({ error: "Forbidden: Invalid token" });
+        // Expired or no longer valid: the pages send the person back to the login page on this code.
+        return res.status(401).json({ error: "Your login has ended. Please log in again.", code: "SESSION_ENDED" });
       }
 
       req.user = user;
