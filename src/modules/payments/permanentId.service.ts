@@ -1,7 +1,6 @@
 import { Prisma, type RegistrationType } from "@prisma/client";
 import { findApplicant, logApplicationAction, updateApplicantWhere, type Db } from "./applicant.js";
 
-const MEMBERSHIP_VALIDITY_YEARS = 1;
 
 const SERIES_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const IDS_PER_SERIES = 999;
@@ -84,10 +83,13 @@ async function nextPermanentId(tx: Db, type: RegistrationType, applicantId: stri
   }
 }
 
-function membershipEnd(): Date {
-  const end = new Date();
-  end.setFullYear(end.getFullYear() + MEMBERSHIP_VALIDITY_YEARS);
-  return end;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** Memberships run to the end of the financial year: the last moment of the coming 31 March, India time. */
+export function membershipEnd(now = new Date()): Date {
+  const today = new Date(now.getTime() + IST_OFFSET_MS); // its UTC fields are the date in India
+  const year = today.getUTCMonth() <= 2 ? today.getUTCFullYear() : today.getUTCFullYear() + 1; // January to March: this year
+  return new Date(Date.UTC(year, 3, 1) - IST_OFFSET_MS - 1);
 }
 
 /** An imported player whose import already gave them an ID: marks the membership active. */
