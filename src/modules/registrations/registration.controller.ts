@@ -8,6 +8,7 @@ import { isAadhaarVerified, findAadhaarConflict } from "../../helpers/aadhaar.he
 import { isVerified } from "../../helpers/otpVerification.helper.js";
 import { isSmsConfigured } from "../../config/sms.js";
 import { withoutBlanks } from "../../validators/registrationExtras.js";
+import { cleanResubmitUpdates, resubmitErrorMessage, type ApplicantModel } from "../../helpers/resubmitFields.js";
 import { findApplicant } from "../payments/applicant.js";
 import { activateWithoutFee, registrationFeesOn, sendIdIssuedEmail } from "../payments/feeHold.service.js";
 
@@ -422,73 +423,12 @@ export const registerMember = async (req: Request, res: Response) => {
 
 export const resubmitApplication = async (req: any, res: Response) => {
   const { userId, role } = req.user;
-  const updates = req.body;
-
-  // Filter out system fields that users should not modify directly
-  const disallowedFields = [
-    "id", "password", "createdAt", "updatedAt", "status", "rejectionRemark", "role",
-    "tempId", "permanentId", "approvedBy", "approvedAt", "mustChangePassword",
-    "resetPasswordToken", "resetPasswordExpires", "isPaid", "validUntil",
-    "extraDetails" // validated at registration only
-  ];
-
-  const intFields = [
-    "age", "wins", "losses", "draws", 
-    "noOfStudents", "maleStudents", "femaleStudents", 
-    "age6to11Male", "age6to11Female", "age12to18Male", 
-    "age12to18Female", "age16AboveMale", "age16AboveFemale"
-  ];
-  const floatFields = ["annualIncome"];
-  const dateFields = ["dob"];
-  const nullableFields = [
-    "clubId", "coachId", "alternateMobileNumber", "emergencyMobileNumber", "profilePhoto", 
-    "bplProof", 
-    "employmentType", "companyName", "designation", "workLocation", "address2", "fatherName"
-  ];
-
-  const cleanUpdates: any = {};
-  
-  const numericFields = [
-    "age", "annualIncome", "wins", "losses", "draws", 
-    "noOfStudents", "maleStudents", "femaleStudents", 
-    "age6to11Male", "age6to11Female", "age12to18Male", "age12to18Female", 
-    "age16AboveMale", "age16AboveFemale"
-  ];
-
-  for (const [k, v] of Object.entries(updates)) {
-    if (disallowedFields.includes(k)) continue;
-    
-    // For date fields, empty string should be null
-    if (v === "" && (k.endsWith("At") || k.endsWith("Expires"))) {
-      cleanUpdates[k] = null;
-    } else if (intFields.includes(k)) {
-      if (v === "" || v === null || v === undefined) {
-        cleanUpdates[k] = 0;
-      } else {
-        const parsed = parseInt(v as string, 10);
-        cleanUpdates[k] = isNaN(parsed) ? 0 : parsed;
-      }
-    } else if (floatFields.includes(k)) {
-      if (v === "" || v === null || v === undefined) {
-        cleanUpdates[k] = 0;
-      } else {
-        const parsed = parseFloat(v as string);
-        cleanUpdates[k] = isNaN(parsed) ? 0 : parsed;
-      }
-    } else if (dateFields.includes(k)) {
-      if (v && typeof v === "string") {
-        cleanUpdates[k] = new Date(v);
-      } else {
-        cleanUpdates[k] = v;
-      }
-    } else if (k === "isBPL") {
-      cleanUpdates[k] = v === true || v === "true";
-    } else if (nullableFields.includes(k) && v === "") {
-      cleanUpdates[k] = null;
-    } else {
-      cleanUpdates[k] = v;
-    }
-  }
+  const MEMBER_ROLES = ["MEMBER", "DISTRICT_PRESIDENT", "DISTRICT_SECRETARY", "ZONE_PRESIDENT", "ZONE_SECRETARY", "STATE_PRESIDENT", "STATE_SECRETARY", "CEO"];
+  const model: ApplicantModel | null = role === "PLAYER" ? "Student" : role === "COACH" ? "CoachReferee"
+    : MEMBER_ROLES.includes(role) ? "Member" : role === "CLUB" ? "Club" : null;
+  if (!model) return res.status(404).json({ error: "User not found or role unhandled" });
+  // Only the applicant's own editable details; system, admin-only and verified fields are ignored.
+  const cleanUpdates = cleanResubmitUpdates(model, req.body);
 
   try {
     let updatedUser: any = null;
@@ -513,7 +453,7 @@ export const resubmitApplication = async (req: any, res: Response) => {
       updatedUser = await prisma.coachReferee.update({ where: { id: userId }, data: updateData });
       tempIdToLog = updatedUser.tempId;
       roleToLog = "COACH";
-    } else if (["MEMBER", "DISTRICT_PRESIDENT", "DISTRICT_SECRETARY", "ZONE_PRESIDENT", "ZONE_SECRETARY", "STATE_PRESIDENT", "STATE_SECRETARY", "CEO"].includes(role)) {
+    } else if (MEMBER_ROLES.includes(role)) {
       const existing = await prisma.member.findUnique({ where: { id: userId } });
       if (!existing || existing.status !== "REPLAY") return res.status(403).json({ error: "Cannot resubmit" });
       updatedUser = await prisma.member.update({ where: { id: userId }, data: updateData });
@@ -550,8 +490,10 @@ export const resubmitApplication = async (req: any, res: Response) => {
       user: safeData
     });
   } catch (error) {
+    const message = resubmitErrorMessage(error);
+    if (message) return res.status(400).json({ error: message });
     console.error("Resubmit application error:", error);
-    return res.status(500).json({ error: "Internal Server Error" });
+    return res.status(500).json({ error: "Something went wrong while resubmitting. Please try again." });
   }
 };
 
