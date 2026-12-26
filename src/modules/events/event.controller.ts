@@ -4,7 +4,7 @@ import { getRazorpay, getRazorpayKeySecret, sendPaymentNotConfigured } from "../
 import { recordCheckoutPayment } from "../payments/ledger.service.js";
 import crypto from "crypto";
 import { resolveMapLink } from "../../helpers/mapLink.helper.js";
-import { eventPlayerProblem, normalizeBeltEligibility, normalizeEventCategory } from "../../helpers/eventEligibility.js";
+import { eventPlayerProblem, eventRegistrationClosed, normalizeBeltEligibility, normalizeEventCategory, resolveRegistrationClose } from "../../helpers/eventEligibility.js";
 
 const STATE_WIDE_ROLES = ["SUPER_ADMIN", "CEO", "STATE_PRESIDENT", "STATE_SECRETARY"];
 
@@ -115,9 +115,12 @@ export const createEvent = async (req: Request, res: Response) => {
     const who = resolveParticipantTypes(participantTypes, participantType);
     const category = normalizeEventCategory(req.body.category, who.participantTypes);
     if ("error" in category) return res.status(400).json({ error: category.error });
+    const closes = resolveRegistrationClose(req.body.registrationCloseDate, date, endDate);
+    if ("error" in closes) return res.status(400).json({ error: closes.error });
 
     const newEvent = await prisma.event.create({
       data: {
+        registrationCloseDate: closes.value,
         beltEligibility: normalizeBeltEligibility(req.body.beltEligibility),
         category: category.value,
         title,
@@ -286,8 +289,11 @@ export const updateEvent = async (req: Request, res: Response) => {
     const who = resolveParticipantTypes(participantTypes, participantType);
     const category = normalizeEventCategory(req.body.category, who.participantTypes);
     if ("error" in category) return res.status(400).json({ error: category.error });
+    const closes = resolveRegistrationClose(req.body.registrationCloseDate, date, endDate);
+    if ("error" in closes) return res.status(400).json({ error: closes.error });
 
     const updateData: any = {
+      registrationCloseDate: closes.value,
       beltEligibility: normalizeBeltEligibility(req.body.beltEligibility),
       category: category.value,
       title,
@@ -492,6 +498,9 @@ export const applyForEvent = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "You have already applied for this event" });
     }
 
+    const closed = eventRegistrationClosed(event);
+    if (closed) return res.status(400).json({ error: closed });
+
     const notEligible = await eventPlayerProblem(event, userId, role);
     if (notEligible) return res.status(403).json({ error: notEligible });
 
@@ -573,6 +582,9 @@ export const createEventPaymentOrder = async (req: Request, res: Response) => {
     if (existingRegistration) {
       return res.status(400).json({ error: "You have already applied for this event" });
     }
+
+    const closed = eventRegistrationClosed(event);
+    if (closed) return res.status(400).json({ error: closed });
 
     const notEligible = await eventPlayerProblem(event, userId, role);
     if (notEligible) return res.status(403).json({ error: notEligible });

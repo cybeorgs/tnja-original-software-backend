@@ -16,6 +16,30 @@ export function normalizeBeltEligibility(value: unknown): string | null {
   return text ? text : null;
 }
 
+const istToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+/** The registration close date to store (yyyy-mm-dd, no later than the event's last day), or null. */
+export function resolveRegistrationClose(value: unknown, date: unknown, endDate: unknown): { value: Date | null } | { error: string } {
+  const text = typeof value === "string" ? value.trim().slice(0, 10) : "";
+  if (!text) return { value: null };
+  const close = new Date(text);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(close.getTime())) return { error: "Invalid registration close date" };
+  const last = new Date(String(endDate || date));
+  if (!Number.isNaN(last.getTime()) && text > last.toISOString().slice(0, 10)) {
+    return { error: "Registration close date cannot be after the event's last day" };
+  }
+  return { value: close };
+}
+
+/** Message when the event's registration has closed (after its close date, India time), else null. */
+export function eventRegistrationClosed(event: { registrationCloseDate: Date | null }): string | null {
+  if (!event.registrationCloseDate) return null;
+  const close = event.registrationCloseDate.toISOString().slice(0, 10);
+  if (istToday() <= close) return null;
+  const label = event.registrationCloseDate.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return `Registration for this event closed on ${label}.`;
+}
+
 /** The event's player age groups to store: only for events open to players. */
 export function normalizeEventCategory(category: unknown, participantTypes: string[]): { value: string | null } | { error: string } {
   const forPlayers = participantTypes.includes("ALL") || participantTypes.includes("STUDENT");
