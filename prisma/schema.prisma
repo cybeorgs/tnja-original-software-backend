@@ -392,6 +392,10 @@ model Event {
   endDate          DateTime?
   /// MALE, FEMALE or BOTH — who may take part.
   gender           String                 @default("BOTH")
+  /// Belts allowed, as labels in grade order ("Yellow Belt, Orange Belt"); null = open to all. Checked for players.
+  beltEligibility  String?
+  /// Age groups players may enter from ("Cadet, Junior"); null = all. Only kept for events open to players.
+  category         String?
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
   district         District?              @relation(fields: [districtId], references: [id])

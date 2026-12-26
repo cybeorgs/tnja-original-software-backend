@@ -4,6 +4,7 @@ import { getRazorpay, getRazorpayKeySecret, sendPaymentNotConfigured } from "../
 import { recordCheckoutPayment } from "../payments/ledger.service.js";
 import crypto from "crypto";
 import { resolveMapLink } from "../../helpers/mapLink.helper.js";
+import { eventPlayerProblem, normalizeBeltEligibility, normalizeEventCategory } from "../../helpers/eventEligibility.js";
 
 const STATE_WIDE_ROLES = ["SUPER_ADMIN", "CEO", "STATE_PRESIDENT", "STATE_SECRETARY"];
 
@@ -111,8 +112,14 @@ export const createEvent = async (req: Request, res: Response) => {
       if (zoneError) return res.status(403).json({ error: zoneError });
     }
 
+    const who = resolveParticipantTypes(participantTypes, participantType);
+    const category = normalizeEventCategory(req.body.category, who.participantTypes);
+    if ("error" in category) return res.status(400).json({ error: category.error });
+
     const newEvent = await prisma.event.create({
       data: {
+        beltEligibility: normalizeBeltEligibility(req.body.beltEligibility),
+        category: category.value,
         title,
         description,
         date: new Date(date),
@@ -276,7 +283,13 @@ export const updateEvent = async (req: Request, res: Response) => {
       if (districtError) return res.status(403).json({ error: districtError });
     }
 
+    const who = resolveParticipantTypes(participantTypes, participantType);
+    const category = normalizeEventCategory(req.body.category, who.participantTypes);
+    if ("error" in category) return res.status(400).json({ error: category.error });
+
     const updateData: any = {
+      beltEligibility: normalizeBeltEligibility(req.body.beltEligibility),
+      category: category.value,
       title,
       description,
       date: new Date(date),
@@ -479,6 +492,9 @@ export const applyForEvent = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "You have already applied for this event" });
     }
 
+    const notEligible = await eventPlayerProblem(event, userId, role);
+    if (notEligible) return res.status(403).json({ error: notEligible });
+
     const registration = await prisma.eventRegistration.create({
       data: {
         eventId,
@@ -529,7 +545,7 @@ export const getPublicAnnouncements = async (_req: Request, res: Response) => {
 
 export const createEventPaymentOrder = async (req: Request, res: Response) => {
   const { eventId } = req.body;
-  const { userId } = (req as any).user;
+  const { userId, role } = (req as any).user;
 
   try {
     if (!eventId) {
@@ -557,6 +573,9 @@ export const createEventPaymentOrder = async (req: Request, res: Response) => {
     if (existingRegistration) {
       return res.status(400).json({ error: "You have already applied for this event" });
     }
+
+    const notEligible = await eventPlayerProblem(event, userId, role);
+    if (notEligible) return res.status(403).json({ error: notEligible });
 
     const receiptId = `evt_${eventId.substring(0, 10)}_${userId.substring(0, 10)}`;
     const options = {
